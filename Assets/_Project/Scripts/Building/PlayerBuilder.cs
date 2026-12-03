@@ -78,7 +78,8 @@ namespace Vineyard.Building
         float barOpen;          // 0..1 slide-in
         float pop;              // punch after a build / selection change
         float deny;             // shake after a refused click
-        Texture2D glow;
+        Texture2D glow, disc;
+        GUIStyle keyStyle;
 
         void Awake()
         {
@@ -184,7 +185,7 @@ namespace Vineyard.Building
             wasLocked = locked;
         }
 
-        /// <summary>Leave build mode (the U menu opening, for example).</summary>
+        /// <summary>Leave build mode (the upgrade panel opening, for example).</summary>
         public void ExitBuildMode() => BuildMode = false;
 
         void SetBuildMode(bool on)
@@ -375,6 +376,26 @@ namespace Vineyard.Building
             return glow;
         }
 
+        /// <summary>Anti-aliased filled circle, used for the small key badges.</summary>
+        Texture2D Disc()
+        {
+            if (disc != null) return disc;
+            const int s = 48;
+            disc = new Texture2D(s, s, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            var px = new Color[s * s];
+            for (int y = 0; y < s; y++)
+                for (int x = 0; x < s; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(s / 2f, s / 2f));
+                    px[y * s + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(s / 2f - 1f - d + 0.5f));
+                }
+            disc.SetPixels(px);
+            disc.Apply();
+            return disc;
+        }
+
+        static Rect Snap(Rect r) => new Rect(Mathf.Round(r.x), Mathf.Round(r.y), Mathf.Round(r.width), Mathf.Round(r.height));
+
         void OnGUI()
         {
             if (!isLocalPlayer || !BuildMode || Event.current.type != EventType.Repaint) return;
@@ -413,15 +434,20 @@ namespace Vineyard.Building
                 float alpha = Mathf.Clamp01(1f - (Mathf.Abs(off) - 1.2f) * 0.6f) * open;
                 bool afford = CanAfford(e);
 
+                // Soft dark pool behind every icon: separates it from bright ground / sky.
+                GUI.color = new Color(0.10f, 0.06f, 0.04f, 0.55f * alpha);
+                float pool = size * 1.25f;
+                GUI.DrawTexture(new Rect(x - pool / 2f, y - pool / 2f, pool, pool), Glow());
                 if (near > 0.01f)
                 {
                     GUI.color = new Color(1f, 0.86f, 0.55f, 0.45f * near * alpha);
                     float g = size * 1.45f;
                     GUI.DrawTexture(new Rect(x - g / 2f, y - g / 2f, g, g), Glow());
                 }
-                Color tint = afford ? Color.white : new Color(1f, 0.42f, 0.38f);
+                // Unaffordable: dimmed but keeps its colours (a full red wash made the whole bar unreadable at 0 money).
+                Color tint = afford ? Color.white : new Color(0.62f, 0.56f, 0.52f);
                 if (sel && deny > 0f) tint = Color.Lerp(tint, new Color(1f, 0.3f, 0.25f), deny);
-                tint.a = alpha * (afford ? 1f : 0.75f) * Mathf.Lerp(0.6f, 1f, near);
+                tint.a = alpha * Mathf.Lerp(0.7f, 1f, near);
                 GUI.color = tint;
 
                 // Selected icon sways gently.
@@ -429,13 +455,33 @@ namespace Vineyard.Building
                 if (sel) GUIUtility.RotateAroundPivot(Mathf.Sin(now * 2.1f) * 4f, new Vector2(x, y));
                 GUI.DrawTexture(new Rect(x - size / 2f, y - size / 2f, size, size), e.icon, ScaleMode.ScaleToFit, true);
                 GUI.matrix = oldMatrix;
+
+                // Tiny key badge ([1]..[9]) at the icon's top-left; stays upright while the icon sways.
+                if (i < 9) DrawKeyBadge(i + 1, x - size * 0.40f, y - size * 0.36f, ui, alpha, sel, afford);
             }
             GUI.color = old;
+        }
+
+        void DrawKeyBadge(int key, float cx, float cy, float ui, float alpha, bool sel, bool afford)
+        {
+            if (keyStyle == null)
+                keyStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, padding = new RectOffset(0, 0, 0, 0) };
+            keyStyle.fontSize = Mathf.RoundToInt(12f * ui);
+            float d = Mathf.Round(20f * ui);
+            Rect r = Snap(new Rect(cx - d / 2f, cy - d / 2f, d, d));
+            GUI.color = sel ? new Color(1f, 0.84f, 0.48f, 0.95f * alpha) : new Color(0.12f, 0.08f, 0.05f, 0.78f * alpha);
+            GUI.DrawTexture(r, Disc());
+            Color ink = sel ? new Color(0.16f, 0.09f, 0.04f) : afford ? new Color(1f, 0.93f, 0.8f) : new Color(0.8f, 0.74f, 0.68f);
+            ink.a = alpha;
+            GUI.color = Color.white;
+            keyStyle.normal.textColor = ink;
+            GUI.Label(r, key.ToString(), keyStyle);
         }
 
         void OnDestroy()
         {
             if (glow != null) Destroy(glow);
+            if (disc != null) Destroy(disc);
         }
     }
 }

@@ -211,6 +211,8 @@ namespace Vineyard.EditorTools
             Check("Bucket starts empty with capacity 10", bucket.Type == ResourceType.Empty && bucket.Amount == 0 && bucket.Capacity == 10, B());
             Check("First-person bucket active for the local player", bucket.viewBucket && bucket.viewBucket.activeInHierarchy);
 
+            foreach (var s in VillagerChecks()) yield return s;
+
             var vineyard = UnityEngine.Object.FindFirstObjectByType<VineyardController>();
             var press = UnityEngine.Object.FindFirstObjectByType<GrapePressController>();
             var ferm = UnityEngine.Object.FindFirstObjectByType<FermentationMachineController>();
@@ -436,6 +438,8 @@ namespace Vineyard.EditorTools
             for (int loop = 0; loop < 2; loop++)
             {
                 int va = 3 + loop * 2, vb = 4 + loop * 2;
+                // The previous pour into the bottle still has the hands busy: bucket clicks would be refused.
+                foreach (var w in Wait(() => !bucket.IsBusy, 3f)) yield return w;
                 foreach (var w in Click($"Loop {loop + 2}: harvest", VineStand(va), Vine(va), true)) yield return w;
                 foreach (var w in Click($"Loop {loop + 2}: harvest", VineStand(vb), Vine(vb), true)) yield return w;
                 int carried = bucket.Amount;
@@ -454,7 +458,8 @@ namespace Vineyard.EditorTools
             Check("Bottle total after 3 loops = 30 L", bottle.Wine == 30, $"{bottle.Wine} L");
             yield return 3f;
             float level30 = lr.bounds.max.y;
-            Check("Bottle liquid level rises with the amount", level30 > level10 + 0.5f, $"top y {level10:F2} (10 L) -> {level30:F2} (30 L)");
+            // The bottle holds 10000 L, so 20 L more is only a small rise: just require it to go up.
+            Check("Bottle liquid level rises with the amount", level30 > level10 + 0.001f, $"top y {level10:F2} (10 L) -> {level30:F2} (30 L)");
             Shot("t7_bottle_30L", bottleSpot + new Vector3(-6f, 2.5f, -5f), bottle.wineLiquid.position + Vector3.up * 1.5f, 55f);
             Shot("t7b_bottle_30L_close", bottleSpot + new Vector3(-3.5f, 1.2f, -2.5f), RB(bottle.wineLiquid).center, 60f);
             if (bottle.glass) { bottle.glass.enabled = false; Shot("t7c_bottle_30L_noglass_diagnostic", bottleSpot + new Vector3(-3.5f, 1.2f, -2.5f), RB(bottle.wineLiquid).center, 60f); bottle.glass.enabled = true; }
@@ -514,6 +519,66 @@ namespace Vineyard.EditorTools
             Check("HUD screenshots written (Game view)", File.Exists($"{ShotDir}/hud_bottle_prompt.png") && File.Exists($"{ShotDir}/hud_press_prompt.png"));
             bucket.ServerRemove(ResourceType.Grapes, 99);
 
+            // ---------------- Upgrade UI (hold-U machine chip, Tab team cards, hand slot)
+            Log("\n== Upgrade UI");
+            {
+                var menu = player.GetComponent<Vineyard.Upgrades.UpgradeMenu>();
+                var team = Vineyard.Upgrades.TeamUpgrades.Instance;
+                var moneyF = typeof(GiantWineBottleController).GetField("money", BindingFlags.Instance | BindingFlags.NonPublic);
+                Check("Upgrade menu + team upgrades present", menu && team && moneyF != null);
+                if (menu && team && moneyF != null)
+                {
+                    double oldMoney = bottle.Money;
+                    moneyF.SetValue(bottle, 50.0);                                   // test supply
+
+                    // Machine chip under the fermenter prompt (bucket held: grapes).
+                    Stand(fermIn);
+                    yield return 0.2f;
+                    Aim(Center(fIn));
+                    yield return 0.5f;
+                    Check("Aiming at the fermenter exposes it as upgradeable", interactor.AimedUpgradeable != null);
+                    ScreenCapture.CaptureScreenshot(Path.GetFullPath($"{ShotDir}/hud_machine_upgrade_chip.png"));
+                    yield return 0.6f;
+
+                    // Team panel: open, buy card 1 (speed), screenshot, close.
+                    var setOpen = typeof(Vineyard.Upgrades.UpgradeMenu).GetMethod("SetOpen", BindingFlags.Instance | BindingFlags.NonPublic);
+                    var buildRows = typeof(Vineyard.Upgrades.UpgradeMenu).GetMethod("BuildRows", BindingFlags.Instance | BindingFlags.NonPublic);
+                    var tryBuy = typeof(Vineyard.Upgrades.UpgradeMenu).GetMethod("TryBuy", BindingFlags.Instance | BindingFlags.NonPublic);
+                    int speedBefore = team.Level(Vineyard.Upgrades.TeamUpgrade.Speed);
+                    setOpen.Invoke(menu, new object[] { true });
+                    Check("Tab panel opens as a modal", menu.Open && Vineyard.UI.UiFocus.Modal);
+                    yield return 0.5f;
+                    buildRows.Invoke(menu, null);
+                    tryBuy.Invoke(menu, new object[] { 0 });
+                    yield return 0.6f;
+                    Check("Card 1 buys the next speed level",
+                          team.Level(Vineyard.Upgrades.TeamUpgrade.Speed) == Mathf.Min(speedBefore + 1, Vineyard.Upgrades.TeamUpgrades.MaxLevel),
+                          $"speed {speedBefore} -> {team.Level(Vineyard.Upgrades.TeamUpgrade.Speed)}");
+                    ScreenCapture.CaptureScreenshot(Path.GetFullPath($"{ShotDir}/hud_team_upgrades.png"));
+                    yield return 0.6f;
+                    setOpen.Invoke(menu, new object[] { false });
+                    Check("Tab panel closes and releases the cursor lock", !menu.Open && !Vineyard.UI.UiFocus.Modal);
+
+                    // Build bar: money for the vine and press only, so both affordable and dimmed icons show.
+                    var builder = player.GetComponent<Vineyard.Building.PlayerBuilder>();
+                    if (builder)
+                    {
+                        moneyF.SetValue(bottle, 3.5);
+                        bool hadHammer = builder.HasHammer;
+                        builder.ServerGiveHammer();
+                        typeof(Vineyard.Building.PlayerBuilder).GetProperty("BuildMode").SetValue(builder, true);
+                        yield return 1.2f;
+                        Check("Build bar opens with the hammer", builder.BuildMode);
+                        ScreenCapture.CaptureScreenshot(Path.GetFullPath($"{ShotDir}/hud_build_bar.png"));
+                        yield return 0.6f;
+                        builder.ExitBuildMode();
+                        if (!hadHammer) builder.ServerTakeHammer();
+                    }
+
+                    moneyF.SetValue(bottle, oldMoney);
+                }
+            }
+
             // ---------------- Fill the bottle to 100 % through the funnel
             Log("\n== Full bottle");
             Stand(bottleSpot);
@@ -539,6 +604,85 @@ namespace Vineyard.EditorTools
 
             Log("\nScreenshots: " + Path.GetFullPath(ShotDir));
         }
+
+        // ---------------- Villagers (ambient NPCs)
+        static IEnumerable<float> VillagerChecks()
+        {
+            Log("\n== Villagers");
+            var vs = Vineyard.NPC.Villager.All.Where(v => v).ToList();
+            Check("Host spawned villagers", vs.Count >= 8, $"{vs.Count} villagers");
+            if (vs.Count == 0) yield break;
+            Check("Every villager stands on the NavMesh", vs.All(v => UnityEngine.AI.NavMesh.SamplePosition(v.transform.position, out _, 0.6f, UnityEngine.AI.NavMesh.AllAreas)));
+            var looks = vs.Select(v => v.LookName).Distinct().ToList();
+            Check("Villagers look different (hats / extras)", looks.Count >= 3, string.Join(", ", vs.Select(v => v.LookName)));
+            var shirts = vs.Select(v => v.GetComponentsInChildren<Renderer>().First(r => r.name == "Body").sharedMaterial.name).Distinct().Count();
+            Check("Villagers wear different shirt colours", shirts >= 3, $"{shirts} shirt colours");
+            var v0 = vs[0];
+            Check("Villager rig wired (legs, arms, head)", v0.legL && v0.legR && v0.armL && v0.armR && v0.head);
+            // Parts must sit on the body: everything that follows the head is up high, the boots are at the feet.
+            string loose = string.Join(", ", vs.SelectMany(v => v.head.GetComponentsInChildren<Renderer>()
+                    .Where(r => r.bounds.min.y - v.transform.position.y < 1.1f).Select(r => r.name))
+                .Concat(vs.SelectMany(v => v.GetComponentsInChildren<Renderer>().Where(r => r.name.StartsWith("Boot") && r.bounds.max.y - v.transform.position.y > 0.4f).Select(r => r.name)))
+                .Distinct());
+            Check("Head parts and boots sit where they belong", loose.Length == 0, loose);
+
+            var start = vs.ToDictionary(v => v, v => v.transform.position);
+            Vineyard.NPC.Villager walker = null;
+            float bestFacing = -2f, swing = 0f;
+            double end = EditorApplication.timeSinceStartup + 14f;
+            while (EditorApplication.timeSinceStartup < end)
+            {
+                foreach (var v in vs)
+                {
+                    if (!v || v.Speed < 0.6f) continue;
+                    var agent = v.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    Vector3 vel = agent.velocity; vel.y = 0f;
+                    if (vel.sqrMagnitude < 0.25f) continue;
+                    float facing = Vector3.Dot(v.transform.forward, vel.normalized);
+                    // The nose has to point where the villager walks.
+                    var nose = v.GetComponentsInChildren<Transform>().First(t => t.name == "Nose");
+                    float noseFwd = Vector3.Dot(Flat(nose.position - v.head.position).normalized, vel.normalized);
+                    if (noseFwd > bestFacing) { bestFacing = noseFwd; walker = v; }
+                    swing = Mathf.Max(swing, Quaternion.Angle(v.legL.localRotation, v.legR.localRotation));
+                }
+                yield return 0.25f;
+            }
+            int moved = vs.Count(v => v && Flat(v.transform.position - start[v]).magnitude > 1.5f);
+            Check("Villagers wander (moved > 1.5 m in 14 s)", moved >= vs.Count / 2, $"{moved}/{vs.Count} moved");
+            Check("Walking villagers face where they walk (nose forward)", bestFacing > 0.7f, $"best dot {bestFacing:F2}");
+            Check("Legs swing while walking", swing > 15f, $"max leg angle {swing:F0}°");
+            Check("Villagers stay near the village", vs.All(v => Flat(v.transform.position - v.Home).magnitude < v.wanderRadius + 4f));
+
+            // Close-up and street shots.
+            var subject = walker ? walker : v0;
+            Vector3 p = subject.transform.position;
+            Shot("npc_closeup", p + subject.transform.forward * 3.2f + Vector3.up * 1.6f, p + Vector3.up * 1.0f, 45f);
+            var crowd = vs.OrderBy(v => vs.Count(o => (o.transform.position - v.transform.position).sqrMagnitude < 100f)).Last();
+            Vector3 c = crowd.transform.position;
+            Shot("npc_street", c + new Vector3(-7f, 4f, -7f), c + Vector3.up, 55f);
+            // Lineup: stand six villagers in a row in front of the camera, frozen, to compare variants.
+            var lineup = vs.Take(6).ToList();
+            var agents = lineup.Select(v => v.GetComponent<UnityEngine.AI.NavMeshAgent>()).ToList();
+            Vector3 origin = player.transform.position + player.transform.forward * 6f;
+            Vector3 side = Vector3.Cross(Vector3.up, player.transform.forward).normalized;
+            for (int i = 0; i < lineup.Count; i++)
+            {
+                agents[i].enabled = false;
+                var q = origin + side * ((i - (lineup.Count - 1) * 0.5f) * 1.1f);
+                q.y = Ground(q);
+                lineup[i].transform.SetPositionAndRotation(q, Quaternion.LookRotation(-player.transform.forward));
+            }
+            yield return 0.6f;
+            Vector3 eye = origin - player.transform.forward * 4.2f + Vector3.up * 1.5f;
+            Shot("npc_lineup", eye, origin + Vector3.up * 0.95f, 50f);
+            for (int i = 0; i < lineup.Count; i++)
+            {
+                agents[i].enabled = true;
+                if (agents[i].isOnNavMesh) agents[i].Warp(lineup[i].transform.position);
+            }
+        }
+
+        static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 
         static Bounds RB(Transform t)
         {

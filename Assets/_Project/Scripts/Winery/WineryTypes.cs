@@ -33,7 +33,7 @@ namespace Vineyard.Winery
         public UpgradeStat(string label, string now, string next) { this.label = label; this.now = now; this.next = next; }
     }
 
-    /// <summary>A station that can be upgraded on its own (aim at it, press U). Levels 0..MaxUpgradeLevel.</summary>
+    /// <summary>A station that can be upgraded on its own (aim at it, hold U). Levels 0..MaxUpgradeLevel.</summary>
     public interface IUpgradeable
     {
         int UpgradeLevel { get; }

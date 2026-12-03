@@ -32,3 +32,21 @@ The Village builder re-applies the scene changes after every rebuild.
 - **Material atlasing**: every custom model uses several flat-colour URP/Lit materials (vine 6, bunch 3, press 5,
   fermenter 4+, tank 12). One palette texture per model would cut the vineyard from about 420 sub-mesh draws (20 vines × 6 + 100 bunches × 3) to about 120.
 - Hand-made LODs for the vine leaves, if the automatic Mesh LOD silhouettes are not good enough at mid range.
+- **Villager.fbx (NPCs)**: each villager draws about 20 separate parts, so 12 villagers cost about 240 draws.
+  Join the parts per moving group in Blender (head + hat/hair/face, torso + apron/bag/basket, each arm, each leg)
+  to get about 5 draws per villager (~30 min). Keep the group pivots (shoulders, hips, neck) because `Villager.cs`
+  swings them procedurally, and keep the optional accessories as separate objects if seed-based variation still
+  needs to toggle them. Then update the `Groups` map in `VillagerSetup.cs`.
+
+## Villager model pipeline (Blender → Unity)
+
+Source: `Art/Villager.blend`, exported to `Assets/Villager.fbx`; prefab built by **Tools > Vineyard > Setup Villagers**
+(`Editor/VillagerSetup.cs`, also run by **Setup Build System**).
+
+- **Export the FBX flat: no parenting.** The first export with a parent hierarchy came into Unity with the head,
+  hats and boots detached from the body and lying on the ground (parent-inverse matrices + axis conversion).
+  Each part is exported at its own pivot instead.
+- `VillagerSetup.cs` rebuilds the hierarchy in Unity (`Groups`: which parts follow the head, each arm, each leg) and
+  turns the model to face +Z if the nose is behind the head.
+- Regression check: `WineryLoopTest` → "Head parts and boots sit where they belong" fails if any head-group part sits
+  below 1.1 m or a boot sits above 0.4 m. Run it after every re-export.

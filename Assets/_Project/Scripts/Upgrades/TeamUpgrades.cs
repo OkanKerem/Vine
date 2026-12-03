@@ -8,7 +8,7 @@ namespace Vineyard.Upgrades
     public enum TeamUpgrade : byte { Speed = 0, Jump = 1, Bucket = 2 }
 
     /// <summary>
-    /// Team-wide upgrades bought from the shared money (U menu): walk / sprint speed, jump height, bucket size.
+    /// Team-wide upgrades bought from the shared money (Tab panel): walk / sprint speed, jump height, bucket size.
     /// One networked object spawned by the host at start (Resources/TeamUpgrades); levels are SyncVars, so the
     /// host's movement simulation and every client's prediction use the same values.
     /// Prices and values are tuned on the prefab (Tools > Vineyard > Setup Build System creates it once).
@@ -24,7 +24,7 @@ namespace Vineyard.Upgrades
             public string label;
             [TextArea] [Tooltip("What the upgrade does (shown in the upgrade panel).")]
             public string description;
-            [Tooltip("Optional icon for the U menu (transparent PNG). Without one the label is shown.")]
+            [Tooltip("Optional icon for the Tab upgrade cards (transparent PNG). Without one the label is shown.")]
             public Texture2D icon;
             [Tooltip("Price of level 1, 2, 3.")]
             public float[] cost = new float[MaxLevel];

@@ -67,7 +67,7 @@ namespace Vineyard.Winery
         public override void OnStartLocalPlayer()
         {
             Local = this;
-            // The U menu is local-only UI: added here so the player prefab needs no extra setup.
+            // The upgrade UI is local-only: added here so the player prefab needs no extra setup.
             menu = GetComponent<UpgradeMenu>() ?? gameObject.AddComponent<UpgradeMenu>();
         }
 
@@ -80,7 +80,7 @@ namespace Vineyard.Winery
         void Update()
         {
             if (!isLocalPlayer) return;
-            if ((builder != null && builder.BuildMode) || (menu != null && menu.Open))   // build mode / U menu take the clicks
+            if ((builder != null && builder.BuildMode) || (menu != null && menu.Open))   // build mode / upgrade panel take the clicks
             {
                 SetCurrent(null);
                 CurrentPrompt = default;
@@ -181,7 +181,8 @@ namespace Vineyard.Winery
             int amountBefore = bucket.Amount;
             string msg = station.ServerInteract(target, bucket, out bool ok, out string floatText);
             // Content went from the bucket into the machine: everyone sees the bucket reach over and pour it in.
-            if (ok && bucket.HasBucket && bucket.Amount < amountBefore)
+            // Pickups are excluded: swapping for a less-full ground bucket also lowers Amount but pours nothing.
+            if (ok && !IsPickup(part) && bucket.HasBucket && bucket.Amount < amountBefore)
                 bucket.ServerStartTransfer(typeBefore, station.PourPoint(target), station.netIdentity);
             TargetFeedback(msg, ok, floatText, target.FeedbackPoint);
         }
@@ -203,7 +204,7 @@ namespace Vineyard.Winery
             if (station != null && station is IUpgradeable) CmdUpgradeStation(station.netIdentity);
         }
 
-        /// <summary>U menu: buy the next level of a team upgrade.</summary>
+        /// <summary>Tab panel: buy the next level of a team upgrade.</summary>
         public void RequestTeamUpgrade(TeamUpgrade u) => CmdTeamUpgrade(u);
 
         [Command]
