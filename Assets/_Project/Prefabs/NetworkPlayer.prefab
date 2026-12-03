@@ -351,6 +351,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 880a96824c489c149931a39c0ee52a20, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Vineyard.Winery.WineryHUD
+  bucketIcon: {fileID: 2800000, guid: 5c788b9edf7640de94188f559c50f071, type: 3}
+  hammerIcon: {fileID: 2800000, guid: c7a75a0a50794e8886f5454d72515da3, type: 3}
 --- !u!114 &3455458375268793836
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -52,8 +52,9 @@ namespace Vineyard.EditorTools
             var ferm = BuildFermenter();
             var catalog = BuildCatalogAsset(field, press, ferm);
             string player = SetupPlayer();
+            string villagers = VillagerSetup.Setup();
             AssetDatabase.SaveAssets();
-            return $"Build system: {catalog.entries.Count} buildables in {Dir} ({string.Join(", ", catalog.entries.Select(e => $"{e.displayName} {e.cost}"))}); {hammer}; {upgrades}; {player}";
+            return $"Build system: {catalog.entries.Count} buildables in {Dir} ({string.Join(", ", catalog.entries.Select(e => $"{e.displayName} {e.cost}"))}); {hammer}; {upgrades}; {player}; {villagers}";
         }
 
         static void EnsureFolder()

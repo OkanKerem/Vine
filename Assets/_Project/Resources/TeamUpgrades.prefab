@@ -67,7 +67,7 @@ MonoBehaviour:
   syncInterval: 0
   speed:
     label: SPEED
-    icon: {fileID: 0}
+    icon: {fileID: 2800000, guid: 36ad5840dd0646eca7850aebeeed96ea, type: 3}
     cost:
     - 1
     - 2
@@ -79,7 +79,7 @@ MonoBehaviour:
     - 1.5
   jump:
     label: JUMP
-    icon: {fileID: 0}
+    icon: {fileID: 2800000, guid: b48b7281a3d3406a9743f5b425857491, type: 3}
     cost:
     - 1
     - 2
@@ -91,7 +91,7 @@ MonoBehaviour:
     - 2.1
   bucket:
     label: BUCKET
-    icon: {fileID: 0}
+    icon: {fileID: 2800000, guid: 89aa2ca707094720a64fb6a0e8a61723, type: 3}
     cost:
     - 1.5
     - 3

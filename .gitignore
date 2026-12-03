@@ -136,3 +136,7 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+# Local-only files
+.vscode/
+*.blend1
+/[Aa]ssets/_Project/[Ss]cenes/[Bb]ackups/

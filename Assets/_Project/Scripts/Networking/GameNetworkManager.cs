@@ -3,6 +3,7 @@ using System.Linq;
 using Mirror;
 using UnityEngine;
 using Vineyard.Building;
+using Vineyard.NPC;
 using Vineyard.Upgrades;
 using Vineyard.Winery;
 
@@ -37,6 +38,12 @@ namespace Vineyard.Networking
         [Tooltip("Building hammers the host lays on the ground next to the first spawn point at start.")]
         public int hammers = 1;
 
+        [Header("Villagers")]
+        [Tooltip("Ambient NPCs the host spawns around the village centre at start (0 = none).")]
+        public int villagers = 12;
+        public Vector3 villageCentre = Vector3.zero;
+        public float villageRadius = 30f;
+
         public override void Awake()
         {
             maxConnections = Mathf.Clamp(maxConnections, 1, MaxPlayers);
@@ -45,6 +52,8 @@ namespace Vineyard.Networking
             if (wb != null && !spawnPrefabs.Contains(wb)) spawnPrefabs.Add(wb);
             var tu = TeamUpgrades.Prefab;
             if (tu != null && !spawnPrefabs.Contains(tu)) spawnPrefabs.Add(tu);
+            var vp = Villager.Prefab;
+            if (vp != null && !spawnPrefabs.Contains(vp)) spawnPrefabs.Add(vp);
             var wh = WorldHammer.Prefab;
             if (wh != null && !spawnPrefabs.Contains(wh)) spawnPrefabs.Add(wh);
             // Buildable stations (grape field, press, fermenter) are spawned by the host's build system.
@@ -61,6 +70,8 @@ namespace Vineyard.Networking
             TeamUpgrades.ServerSpawn();
             SpawnSpareBuckets();
             SpawnHammers();
+            int n = Villager.ServerSpawnAround(villageCentre, villageRadius, villagers);
+            if (villagers > 0) Debug.Log($"[NPC] Spawned {n}/{villagers} villagers.");
         }
 
         /// <summary>Hammers lie next to the spawn: a player puts the bucket down (Q) and picks one up to build.</summary>
