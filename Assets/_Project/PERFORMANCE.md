@@ -50,3 +50,14 @@ Source: `Art/Villager.blend`, exported to `Assets/Villager.fbx`; prefab built by
   turns the model to face +Z if the nose is behind the head.
 - Regression check: `WineryLoopTest` → "Head parts and boots sit where they belong" fails if any head-group part sits
   below 1.1 m or a boot sits above 0.4 m. Run it after every re-export.
+
+## Day / night lighting
+
+Built by **Tools > Vineyard > Setup Day-Night** (`Editor/DayNightSetup.cs`, also run by the Village builder).
+
+- 63 realtime point / spot lights (47 lanterns, 13 festoon bulbs, 3 bottle uplights), all shadowless. They are
+  disabled during the day and only switch on at dusk. The PC renderer uses Forward+, so the count is fine there.
+  The Mobile renderer is plain Forward with 4 additional lights per object: lanterns may pop in and out on mobile.
+- The sun light doubles as the moon at night (one shadowed directional light at all times).
+- Runtime material copies: 6 lantern-glass groups, 3 house-window groups, 1 festoon bulb material. Assets are never modified.
+- Fireflies: 3 particle systems, at most 170 particles, emitting only at night.

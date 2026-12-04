@@ -435,12 +435,12 @@ namespace Vineyard.Building
                 bool afford = CanAfford(e);
 
                 // Soft dark pool behind every icon: separates it from bright ground / sky.
-                GUI.color = new Color(0.10f, 0.06f, 0.04f, 0.55f * alpha);
+                GUI.color = Vineyard.UI.GuiGamma.C(new Color(0.10f, 0.06f, 0.04f, 0.55f * alpha));
                 float pool = size * 1.25f;
                 GUI.DrawTexture(new Rect(x - pool / 2f, y - pool / 2f, pool, pool), Glow());
                 if (near > 0.01f)
                 {
-                    GUI.color = new Color(1f, 0.86f, 0.55f, 0.45f * near * alpha);
+                    GUI.color = Vineyard.UI.GuiGamma.C(new Color(1f, 0.86f, 0.55f, 0.45f * near * alpha));
                     float g = size * 1.45f;
                     GUI.DrawTexture(new Rect(x - g / 2f, y - g / 2f, g, g), Glow());
                 }
@@ -448,12 +448,12 @@ namespace Vineyard.Building
                 Color tint = afford ? Color.white : new Color(0.62f, 0.56f, 0.52f);
                 if (sel && deny > 0f) tint = Color.Lerp(tint, new Color(1f, 0.3f, 0.25f), deny);
                 tint.a = alpha * Mathf.Lerp(0.7f, 1f, near);
-                GUI.color = tint;
+                GUI.color = Vineyard.UI.GuiGamma.C(tint);
 
                 // Selected icon sways gently.
                 GUI.matrix = oldMatrix;
                 if (sel) GUIUtility.RotateAroundPivot(Mathf.Sin(now * 2.1f) * 4f, new Vector2(x, y));
-                GUI.DrawTexture(new Rect(x - size / 2f, y - size / 2f, size, size), e.icon, ScaleMode.ScaleToFit, true);
+                GUI.DrawTexture(new Rect(x - size / 2f, y - size / 2f, size, size), Vineyard.UI.GuiGamma.Tex(e.icon), ScaleMode.ScaleToFit, true);
                 GUI.matrix = oldMatrix;
 
                 // Tiny key badge ([1]..[9]) at the icon's top-left; stays upright while the icon sways.
@@ -469,12 +469,12 @@ namespace Vineyard.Building
             keyStyle.fontSize = Mathf.RoundToInt(12f * ui);
             float d = Mathf.Round(20f * ui);
             Rect r = Snap(new Rect(cx - d / 2f, cy - d / 2f, d, d));
-            GUI.color = sel ? new Color(1f, 0.84f, 0.48f, 0.95f * alpha) : new Color(0.12f, 0.08f, 0.05f, 0.78f * alpha);
+            GUI.color = Vineyard.UI.GuiGamma.C(sel ? new Color(1f, 0.84f, 0.48f, 0.95f * alpha) : new Color(0.12f, 0.08f, 0.05f, 0.78f * alpha));
             GUI.DrawTexture(r, Disc());
             Color ink = sel ? new Color(0.16f, 0.09f, 0.04f) : afford ? new Color(1f, 0.93f, 0.8f) : new Color(0.8f, 0.74f, 0.68f);
             ink.a = alpha;
             GUI.color = Color.white;
-            keyStyle.normal.textColor = ink;
+            keyStyle.normal.textColor = Vineyard.UI.GuiGamma.C(ink);
             GUI.Label(r, key.ToString(), keyStyle);
         }
 

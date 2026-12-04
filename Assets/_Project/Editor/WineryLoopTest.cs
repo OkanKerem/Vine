@@ -26,6 +26,9 @@ namespace Vineyard.EditorTools
     public static class WineryLoopTest
     {
         const string Flag = "Vineyard.WineryLoopTest.Run";
+        const string DayNightOnlyFlag = "Vineyard.WineryLoopTest.DayNightOnly";
+        static bool dayNightOnly;
+        static double hostStartedAt;
         const string ScenePath = "Assets/_Project/Scenes/Village.unity";
         const string LogPath = "Logs/WineryLoopTest.txt";
         const string ShotDir = "Logs/WineryTest";
@@ -37,6 +40,8 @@ namespace Vineyard.EditorTools
                 if (s == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(Flag, false))
                 {
                     SessionState.SetBool(Flag, false);
+                    dayNightOnly = SessionState.GetBool(DayNightOnlyFlag, false);
+                    SessionState.SetBool(DayNightOnlyFlag, false);
                     Begin();
                 }
             };
@@ -44,6 +49,16 @@ namespace Vineyard.EditorTools
 
         [MenuItem("Tools/Vineyard/Run Winery Loop Test (Play Mode)")]
         public static void RunMenu() => Run();
+
+        /// <summary>Only the day / night section (fast iteration on the look).</summary>
+        [MenuItem("Tools/Vineyard/Run Day-Night Test (Play Mode)")]
+        public static void RunDayNightMenu() => RunDayNightOnly();
+
+        public static string RunDayNightOnly()
+        {
+            SessionState.SetBool(DayNightOnlyFlag, true);
+            return Run();
+        }
 
         public static string Run()
         {
@@ -66,7 +81,9 @@ namespace Vineyard.EditorTools
             log = new StringBuilder();
             pass = fail = 0;
             Directory.CreateDirectory(ShotDir);
-            Log($"Winery loop test {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            Log($"Winery loop test {DateTime.Now:yyyy-MM-dd HH:mm:ss}{(dayNightOnly ? " (day / night only)" : "")}");
+            // Pin midday so the gameplay checks and screenshots don't depend on the clock.
+            Vineyard.World.DayNightCycle.OverrideTime01 = 0.5f;
             routine = Steps();
             resumeAt = 0;
             EditorApplication.update += Tick;
@@ -86,6 +103,7 @@ namespace Vineyard.EditorTools
         static void Finish(string reason)
         {
             EditorApplication.update -= Tick;
+            Vineyard.World.DayNightCycle.OverrideTime01 = null;
             if (reason != null) Log("Stopped: " + reason);
             Log($"RESULT: {pass} passed, {fail} failed");
             File.WriteAllText(LogPath, log.ToString());
@@ -154,7 +172,8 @@ namespace Vineyard.EditorTools
             yield return 0.35f;             // command -> host -> SyncVars -> TargetRpc
         }
 
-        static void Shot(string name, Vector3 camPos, Vector3 lookAt, float fov = 55f)
+        /// <summary>Renders a test camera to Logs/WineryTest/name.jpg. Returns the image's mean luminance (0..1).</summary>
+        static float Shot(string name, Vector3 camPos, Vector3 lookAt, float fov = 55f)
         {
             var go = new GameObject("__TestCam") { hideFlags = HideFlags.HideAndDontSave };
             var cam = go.AddComponent<Camera>();
@@ -167,8 +186,12 @@ namespace Vineyard.EditorTools
             var tex = new Texture2D(960, 540, TextureFormat.RGB24, false);
             RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, 960, 540), 0, 0); tex.Apply(); RenderTexture.active = null;
             File.WriteAllBytes($"{ShotDir}/{name}.jpg", tex.EncodeToJPG(88));
+            var px = tex.GetPixels32();
+            double lum = 0; for (int i = 0; i < px.Length; i += 7) lum += 0.2126 * px[i].r + 0.7152 * px[i].g + 0.0722 * px[i].b;
+            float mean = (float)(lum / (px.Length / 7.0) / 255.0);
             cam.targetTexture = null;
             UnityEngine.Object.DestroyImmediate(go); UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(tex);
+            return mean;
         }
 
         /// <summary>What the player sees (including the first-person bucket).</summary>
@@ -198,6 +221,7 @@ namespace Vineyard.EditorTools
             Check("NetworkManager present in Village scene", nm != null);
             if (nm == null) yield break;
             nm.StartHost();
+            hostStartedAt = EditorApplication.timeSinceStartup;
             foreach (var w in Wait(() => NetworkClient.localPlayer != null, 10f)) yield return w;
             Check("Host started and local player spawned", NetworkClient.localPlayer != null);
             if (NetworkClient.localPlayer == null) yield break;
@@ -210,6 +234,12 @@ namespace Vineyard.EditorTools
             Check("Player has bucket + interactor + HUD", interactor && bucket && player.GetComponent<WineryHUD>());
             Check("Bucket starts empty with capacity 10", bucket.Type == ResourceType.Empty && bucket.Amount == 0 && bucket.Capacity == 10, B());
             Check("First-person bucket active for the local player", bucket.viewBucket && bucket.viewBucket.activeInHierarchy);
+
+            if (dayNightOnly)
+            {
+                foreach (var s in DayNightChecks()) yield return s;
+                yield break;
+            }
 
             foreach (var s in VillagerChecks()) yield return s;
 
@@ -556,6 +586,13 @@ namespace Vineyard.EditorTools
                           $"speed {speedBefore} -> {team.Level(Vineyard.Upgrades.TeamUpgrade.Speed)}");
                     ScreenCapture.CaptureScreenshot(Path.GetFullPath($"{ShotDir}/hud_team_upgrades.png"));
                     yield return 0.6f;
+                    // Same panel with no team money: the unaffordable buttons (price once, in red).
+                    double moneyKeep = (double)moneyF.GetValue(bottle);
+                    moneyF.SetValue(bottle, 0.0);
+                    yield return 0.4f;
+                    ScreenCapture.CaptureScreenshot(Path.GetFullPath($"{ShotDir}/hud_team_upgrades_nomoney.png"));
+                    yield return 0.6f;
+                    moneyF.SetValue(bottle, moneyKeep);
                     setOpen.Invoke(menu, new object[] { false });
                     Check("Tab panel closes and releases the cursor lock", !menu.Open && !Vineyard.UI.UiFocus.Modal);
 
@@ -601,6 +638,8 @@ namespace Vineyard.EditorTools
             Shot("t9_bottle_full_100L", bottleSpot + new Vector3(-7f, 3f, -6f), RB(bottle.glass.transform).center, 60f);
             float glassTop = RB(bottle.glass.transform).max.y;
             Check("Full liquid stays inside the straight part of the glass", lr.bounds.max.y < glassTop - 2.5f, $"liquid top {lr.bounds.max.y:F2}, glass top {glassTop:F2}");
+
+            foreach (var s in DayNightChecks()) yield return s;
 
             Log("\nScreenshots: " + Path.GetFullPath(ShotDir));
         }
@@ -680,6 +719,103 @@ namespace Vineyard.EditorTools
                 agents[i].enabled = true;
                 if (agents[i].isOnNavMesh) agents[i].Warp(lineup[i].transform.position);
             }
+        }
+
+        // ---------------- Day / night cycle
+        static IEnumerable<float> DayNightChecks()
+        {
+            Log("\n== Day / night");
+            var cyc = Vineyard.World.DayNightCycle.Instance;
+            var nl = UnityEngine.Object.FindFirstObjectByType<Vineyard.World.VillageNightLights>();
+            Check("Day/night cycle + night lights present", cyc && nl);
+            if (!cyc || !nl) yield break;
+            Check("Sky uses a runtime copy (material asset untouched)", cyc.skyMaterial && RenderSettings.skybox && RenderSettings.skybox != cyc.skyMaterial,
+                  RenderSettings.skybox ? RenderSettings.skybox.name : "no skybox");
+            Color skyAsset = cyc.skyMaterial.GetColor("_ZenithColor");
+            Check("Lanterns, windows, festoons, bottle uplights wired", nl.lamps.Length >= 30 && nl.lanterns.Length >= 20 && nl.houses.Length >= 10 && nl.festoons.Length >= 4,
+                  $"{nl.lamps.Length} lamps, {nl.lanterns.Length} lanterns, {nl.houses.Length} houses, {nl.festoons.Length} festoons, {nl.fireflies.Length} firefly swarms");
+            Check("Cycle length is a few minutes of play", cyc.CycleLength > 300f && cyc.CycleLength < 1800f, $"{cyc.CycleLength / 60f:F1} min");
+            // Clock: networked (host) time drives the cycle, so every client agrees.
+            Vineyard.World.DayNightCycle.OverrideTime01 = null;
+            float a0 = cyc.CurrentTime01();
+            yield return 1.0f;
+            float a1 = cyc.CurrentTime01();
+            double session = NetworkTime.time - Vineyard.Upgrades.TeamUpgrades.SessionStartTime;
+            double sinceHost = EditorApplication.timeSinceStartup - hostStartedAt;
+            Check("Clock counts from the host start (not app launch)", Vineyard.Upgrades.TeamUpgrades.SessionStartTime >= 0 && Math.Abs(session - sinceHost) < 2.0,
+                  $"session {session:F1} s, since StartHost {sinceHost:F1} s, server time {NetworkTime.time:F1} s");
+            Check("Clock advances from the shared network time", NetworkClient.active && Mathf.Repeat(a1 - a0, 1f) > 0f && Mathf.Repeat(a1 - a0, 1f) < 0.01f, $"{a0:F4} -> {a1:F4}");
+
+            var bottle = UnityEngine.Object.FindFirstObjectByType<GiantWineBottleController>();
+            Vector3 bc = bottle ? bottle.transform.position : Vector3.zero;
+            float bTop = bottle ? RB(bottle.glass.transform).max.y : 6f;
+            var street = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Where(t => t.name == "StreetLantern")
+                            .OrderBy(t => Flat(t.position - bc).magnitude).Skip(1).FirstOrDefault();
+            var vine = UnityEngine.Object.FindFirstObjectByType<VineyardController>();
+            var sun = cyc.sun;
+            var allLights = nl.lamps.Where(l => l).ToArray();
+
+            (string name, Vector3 eye, Vector3 look)[] views =
+            {
+                ("square", bc + new Vector3(12f, 5f, 12f), bc + Vector3.up * 2.5f),
+                ("plaza", bc + new Vector3(0.5f, 1.75f, -12f), bc + new Vector3(0f, 2.2f, 0f)),
+                ("street", street ? street.position + street.forward * 6f + new Vector3(2f, 1.7f, 0f) : bc + new Vector3(18f, 2f, 0f), street ? street.position + Vector3.up * 1.5f : bc),
+                ("vineyard", vine ? vine.transform.position + new Vector3(4f, 4f, -10f) : bc, bc + Vector3.up * 4f),
+                ("overview", bc + new Vector3(-40f, 26f, -38f), bc + new Vector3(0f, 0f, 4f)),
+            };
+            float[] times = { 0.50f, 0.68f, 0.73f, 0.755f, 0.775f, 0.80f, 0.90f, 0.235f };
+            var lum = new Dictionary<string, float>();
+            foreach (float t in times)
+            {
+                Vineyard.World.DayNightCycle.OverrideTime01 = t;
+                yield return 0.4f;
+                string hhmm = Vineyard.World.DayNightCycle.ClockText(t).Replace(":", "");
+                foreach (var v in views)
+                {
+                    if (v.name != "square" && !(t == 0.5f || t == 0.73f || t == 0.775f || t == 0.90f)) continue;
+                    lum[$"{v.name}_{hhmm}"] = Shot($"dn_{v.name}_{hhmm}", v.eye, v.look, 58f);
+                }
+                lum[$"sky_{hhmm}"] = Shot($"dn_sky_{hhmm}", bc + Vector3.up * 3f, bc + new Vector3(0f, 60f, 20f), 70f);
+
+                if (t == 0.50f)
+                {
+                    Check("Noon: lamps off", allLights.All(l => !l.enabled), $"{allLights.Count(l => l.enabled)} on");
+                    Check("Noon: windows dark", nl.WindowLevel(0) < 0.01f && nl.WindowLevel(2) < 0.01f);
+                    Check("Noon: sun high and bright", sun.intensity > 1.2f && -sun.transform.forward.y > 0.6f, $"{sun.intensity:F2}, elevation {Mathf.Asin(-sun.transform.forward.y) * Mathf.Rad2Deg:F0}°");
+                }
+                if (t == 0.73f)
+                    Check("Sunset: sun low and warm", -sun.transform.forward.y < 0.2f && sun.color.b < sun.color.r * 0.6f, $"{sun.color} {sun.intensity:F2}");
+                if (t == 0.755f)
+                    Check("Dusk: lamps light up from the square outwards", nl.GroupLevel(0) > nl.GroupLevel(Vineyard.World.VillageNightLights.Groups - 1) + 0.2f,
+                          string.Join(" ", Enumerable.Range(0, Vineyard.World.VillageNightLights.Groups).Select(g => nl.GroupLevel(g).ToString("F2"))));
+                if (t == 0.90f)
+                {
+                    Check("Night: every lamp on", allLights.All(l => l.enabled && l.intensity > 0.5f), $"{allLights.Count(l => l.enabled)}/{allLights.Length}");
+                    Check("Night: windows lit", nl.WindowLevel(0) > 0.95f);
+                    Check("Night: moonlight is cool and dim", sun.enabled && sun.color.b > sun.color.r && sun.intensity > 0.1f && sun.intensity < 0.6f, $"{sun.color} {sun.intensity:F2}");
+                    Check("Night: stars out", cyc.Current.stars > 0.9f);
+                    // Eye-height views where players work at night.
+                    var all = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                    var press = all.FirstOrDefault(x => x.name == "Access_GrapeInput");
+                    if (press) { var e = press.position + Vector3.up * 1.7f; lum["press_night"] = Shot("dn_press_2136", e - press.forward * 0.5f, e + press.forward * 4f - Vector3.up * 0.6f, 65f); }
+                    if (vine && vine.vines.Length > 0)
+                    {
+                        var vp = vine.vines[0].transform.position;
+                        var e = vp + new Vector3(1.45f, 1.7f, -3f);
+                        lum["vines_night"] = Shot("dn_vines_2136", e, vp + new Vector3(0f, 0.8f, 2f), 65f);
+                    }
+                }
+            }
+            // Crossing the horizon: no sunlight through the terrain.
+            Vineyard.World.DayNightCycle.OverrideTime01 = 0.75f;
+            yield return 0.2f;
+            Check("Sun fades out before it reaches the horizon", sun.intensity < 0.05f, $"{sun.intensity:F3}");
+            Check("Night sky is dark, day sky is bright", lum["sky_2136"] < 0.15f && lum["sky_1200"] > 0.45f, $"night {lum["sky_2136"]:F2}, noon {lum["sky_1200"]:F2}");
+            Check("Night stays readable (square not black)", lum["square_2136"] > 0.07f, $"square at night {lum["square_2136"]:F2}");
+            Check("Sky material asset unchanged by the cycle", cyc.skyMaterial.GetColor("_ZenithColor") == skyAsset);
+            Log("Luminance: " + string.Join(", ", lum.Select(k => $"{k.Key} {k.Value:F2}")));
+            Vineyard.World.DayNightCycle.OverrideTime01 = 0.5f;
+            yield return 0.2f;
         }
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }

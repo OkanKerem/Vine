@@ -296,6 +296,9 @@ namespace Vineyard.EditorTools
                 // Kept in VillagePerformance so they can also be applied to an existing scene.
                 Log("Performance: " + VillagePerformance.OptimizeScene(scene));
 
+                // Day / night cycle: sky, sun / moon, lantern lights, windows, festoons, fireflies.
+                Log("Day/night: " + DayNightSetup.SetupScene());
+
                 EditorSceneManager.MarkSceneDirty(scene);
                 EditorSceneManager.SaveScene(scene, ScenePath);
                 AddSceneToBuildSettingsFirst(ScenePath);

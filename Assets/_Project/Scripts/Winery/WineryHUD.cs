@@ -74,7 +74,7 @@ namespace Vineyard.Winery
             hintLabel = new GUIStyle(GUI.skin.label) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
         }
 
-        void Box(Rect r, Color c) { var old = GUI.color; GUI.color = c; GUI.DrawTexture(r, white); GUI.color = old; }
+        void Box(Rect r, Color c) { var old = GUI.color; GUI.color = Vineyard.UI.GuiGamma.C(c); GUI.DrawTexture(r, white); GUI.color = old; }
 
         static readonly System.Text.RegularExpressions.Regex ColorTags =
             new System.Text.RegularExpressions.Regex("</?color[^>]*>", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -89,8 +89,8 @@ namespace Vineyard.Winery
             // Shadow: 1 px down-right, colour tags removed so coloured words don't get a coloured ghost copy.
             GUI.color = new Color(0f, 0f, 0f, color.a * 0.6f);
             GUI.Label(new Rect(r.x + 1f, r.y + 1f, r.width, r.height), style.richText ? ColorTags.Replace(text, "") : text, style);
-            GUI.color = color;
-            GUI.Label(r, text, style);
+            GUI.color = Vineyard.UI.GuiGamma.C(color);
+            GUI.Label(r, style.richText ? Vineyard.UI.GuiGamma.Rich(text) : text, style);
             GUI.color = old;
         }
 
@@ -269,14 +269,14 @@ namespace Vineyard.Winery
 
             if (hammer)
             {
-                if (hammerIcon != null) GUI.DrawTexture(inner, hammerIcon, ScaleMode.ScaleToFit, true);
+                if (hammerIcon != null) GUI.DrawTexture(inner, Vineyard.UI.GuiGamma.Tex(hammerIcon), ScaleMode.ScaleToFit, true);
                 else DrawHammerGlyph(inner);
             }
             else if (hasBucket)
             {
                 if (bucketIcon != null)
                 {
-                    GUI.DrawTexture(inner, bucketIcon, ScaleMode.ScaleToFit, true);
+                    GUI.DrawTexture(inner, Vineyard.UI.GuiGamma.Tex(bucketIcon), ScaleMode.ScaleToFit, true);
                     if (bucket.Amount > 0) Box(new Rect(inner.x, inner.yMax - 4, inner.width * bucket.Fill, 4), ColorOf(t));
                 }
                 else DrawBucketGlyph(inner, bucket.Fill, ColorOf(t));
