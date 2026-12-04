@@ -8,6 +8,8 @@ using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Vineyard.Dining;
+using Vineyard.Drinks;
 using Vineyard.Fishing;
 using Vineyard.NPC;
 using Vineyard.Winery;
@@ -16,27 +18,35 @@ namespace Vineyard.EditorTools
 {
     /// <summary>
     /// Tools > Vineyard > Setup Fishing. Idempotent: everything it puts in the scene lives under Village/Fishing and is
-    /// rebuilt on every run; fish assets are created once and your edits to them are kept.
+    /// rebuilt on every run; fish / drink assets are created once and your edits to them are kept.
     ///
     ///  * Resources/Fishing: one <see cref="FishData"/> per fish (Floreswa fish01..03, 60 / 35 / 5 %) and the
     ///    <see cref="FishTable"/> with the minigame tuning and the rod model.
+    ///  * Resources/Drinks: Raki.prefab (Rakı.fbx + <see cref="Drink"/>) and Wine.prefab (wine from the bucket).
     ///  * Resources/WorldRod.prefab (a rod on the ground) and the rod's hand-slot icon (UI/Icons/Icon_FishingRod.png).
-    ///  * Player prefab: <see cref="PlayerFish"/>, <see cref="PlayerRod"/>.
+    ///  * Player prefab: <see cref="PlayerFish"/>, <see cref="PlayerRod"/>, <see cref="PlayerSeat"/>, <see cref="PlayerDrunk"/>.
     ///  * Scene: trigger boxes over the stream (<see cref="FishingSpot"/>), the fishing hut (at the FishingHutSpot marker)
-    ///    with the fisherman villager inside (<see cref="FishermanStation"/>: talk → sell fish) and a rack
-    ///    of rods for sale (<see cref="RodRack"/>), and a table with chairs next to it (Dining Set).
+    ///    with the fisherman villager inside (<see cref="FishermanStation"/>: talk → sell fish / rakı-balık) and a rack
+    ///    of rods for sale (<see cref="RodRack"/>), and the dinner table next to it (<see cref="DinnerTable"/>: one
+    ///    DiningSetForGame per chair, sittable chairs, a rakı bottle, a fish per plate when served).
     ///    Flowers / grass under them are cleared and the NavMesh is rebaked.
     ///  * Logs/FishingSetup: a report and screenshots of the result.
     /// </summary>
     public static class FishingSetup
     {
         const string Dir = "Assets/_Project/Resources/Fishing";
+        const string DrinkDir = "Assets/_Project/Resources/Drinks";
         const string GenDir = "Assets/_Project/Generated/Fishing";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/NetworkPlayer.prefab";
         const string HutFbx = "Assets/FishingHut.fbx";
         const string RodFbx = "Assets/FishingRod.fbx";
+        const string RakiFbx = "Assets/CreamBottle/Rakı.fbx";
         const string RodIconPath = "Assets/_Project/UI/Icons/Icon_FishingRod.png";
         const string DiningDir = "Assets/Dining Set/Prefabs/";
+        const string PlaceSettingPrefab = "Assets/Dining Set/DiningSetForGame.prefab";
+        const string ClarinetPlayerFbx = "Assets/ClarinetPlayer.fbx";
+        const string ClarinetFbx = "Assets/Clarinet.fbx";
+        const string SongPath = "Assets/TARKAN feat BÜLENT ERSOY (  BİR BEN BİR ALLAH BİLİYOR ).mp3";
         const string RootName = "Fishing";
         /// <summary>Put an empty GameObject with this name in the scene to choose where the hut goes.</summary>
         const string MarkerName = "FishingHutSpot";
@@ -140,12 +150,64 @@ namespace Vineyard.EditorTools
             EditorUtility.SetDirty(table);
             AssetDatabase.SaveAssets();
             var chances = string.Join(", ", table.fish.Select((f, i) => f ? $"{f.displayName} {table.Chance(i) * 100f:0.#}% ({f.sellPrice})" : "?"));
+            string drinks = SetupDrinks();
             string worldRod = BuildWorldRod(table.rodModel);
             string icon = RodIcon(table.rodModel);
-            return $"Fish table: {chances}{(created > 0 ? $" ({created} fish assets created)" : "")}, rod {(table.rodModel ? "ok" : "MISSING")}; {worldRod}; {icon}";
+            return $"Fish table: {chances}{(created > 0 ? $" ({created} fish assets created)" : "")}, rod {(table.rodModel ? "ok" : "MISSING")}; {drinks}; {worldRod}; {icon}";
         }
 
         // ------------------------------------------------------------------ drinks
+
+        static string RakiPrefabPath => $"{DrinkDir}/Raki.prefab";
+
+        /// <summary>Resources/Drinks/Raki.prefab (Rakı.fbx + Drink) and Wine.prefab. Existing prefabs are kept (your numbers stay).</summary>
+        static string SetupDrinks()
+        {
+            if (!AssetDatabase.IsValidFolder(DrinkDir)) AssetDatabase.CreateFolder("Assets/_Project/Resources", "Drinks");
+            var made = new List<string>();
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(RakiPrefabPath) == null)
+            {
+                var root = new GameObject("Raki");
+                try
+                {
+                    var d = root.AddComponent<Drink>();
+                    d.displayName = "Rakı"; d.amount = 8; d.price = 15; d.drunkenness = 7; d.taste = 8;
+                    d.liquidColor = new Color(0.94f, 0.94f, 0.9f, 0.92f);
+                    d.description = "Aniseed spirit. Add water and it turns milky white: lion's milk.";
+                    var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(RakiFbx);
+                    if (fbx != null)
+                    {
+                        var model = (GameObject)PrefabUtility.InstantiatePrefab(fbx, root.transform);
+                        model.name = "Model";
+                        // A 70 cl bottle: ~30 cm tall, standing on the prefab's origin.
+                        var b = WinerySetup.WorldBounds(model.transform);
+                        if (b.size.y > 1e-4f) model.transform.localScale *= 0.3f / b.size.y;
+                        b = WinerySetup.WorldBounds(model.transform);
+                        model.transform.position -= new Vector3(b.center.x, b.min.y, b.center.z);
+                    }
+                    else Log($"{RakiFbx} missing: the rakı bottle has no model");
+                    PrefabUtility.SaveAsPrefabAsset(root, RakiPrefabPath);
+                    made.Add("Raki");
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+            string winePath = $"{DrinkDir}/Wine.prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(winePath) == null)
+            {
+                var root = new GameObject("Wine");
+                try
+                {
+                    var d = root.AddComponent<Drink>();
+                    d.displayName = "Wine"; d.amount = 1; d.price = 1; d.drunkenness = 4; d.taste = 7;
+                    d.liquidColor = new Color(0.55f, 0.06f, 0.14f, 0.95f);
+                    d.description = "Our own wine, straight from the bucket ([F]). One litre per sip.";
+                    PrefabUtility.SaveAsPrefabAsset(root, winePath);
+                    made.Add("Wine");
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+            return made.Count > 0 ? $"drinks created: {string.Join(", ", made)}" : "drinks kept";
+        }
 
         // ------------------------------------------------------------------ rod on the ground + icon
 
@@ -306,11 +368,13 @@ namespace Vineyard.EditorTools
                 var root = scope.prefabContentsRoot;
                 if (!root.GetComponent<PlayerFish>()) root.AddComponent<PlayerFish>();
                 if (!root.GetComponent<PlayerRod>()) root.AddComponent<PlayerRod>();
+                if (!root.GetComponent<PlayerSeat>()) root.AddComponent<PlayerSeat>();
+                if (!root.GetComponent<PlayerDrunk>()) root.AddComponent<PlayerDrunk>();
                 var hud = root.GetComponent<WineryHUD>();
                 var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(RodIconPath);
                 if (hud && icon && hud.rodIcon != icon) { hud.rodIcon = icon; EditorUtility.SetDirty(hud); }
             }
-            return "Player prefab: PlayerFish, PlayerRod, rod icon";
+            return "Player prefab: PlayerFish, PlayerRod, PlayerSeat, PlayerDrunk, rod icon";
         }
 
         // ================================================================== scene
@@ -537,12 +601,13 @@ namespace Vineyard.EditorTools
             Vector3 faceW = hutRot * doorLocal;
 
             // ---------------- table group next to the hut (built first: the fisherman serves at it)
-            string tableMsg = BuildTable(root, hut, bestP, bestFace, half, stream, terrain, bridge, out Vector2 tableP, out Vector2 tableHalf, out Quaternion tableRot);
+            string tableMsg = BuildTable(root, hut, bestP, bestFace, half, stream, terrain, bridge, out Vector2 tableP, out Vector2 tableHalf, out Quaternion tableRot, out DinnerTable dinner);
 
             // ---------------- the fisherman: a villager standing inside, a little in from the door, looking out
             Vector3 fisherLocal = inCentre + doorLocal * (inDepth * 0.15f);
             Vector3 fisherPos = W(fisherLocal); fisherPos.y = floorY;
             var st = Station<FishermanStation>(root, "Station_Fisherman", "Fisherman");
+            st.table = dinner;
             st.interactables = new WineryInteractable[0];
             var villagerPrefab = Villager.Prefab;
             if (villagerPrefab != null)
@@ -573,7 +638,10 @@ namespace Vineyard.EditorTools
                 var talkIt = Part(talk, InteractionPart.FishermanTalk, renderers);
                 // The two answers of the speech bubble: own parts (no collider of their own), range-checked against him.
                 var sell = new GameObject("Option_SellFish"); sell.transform.SetParent(talk.transform, false);
-                st.interactables = new[] { talkIt, Part(sell, InteractionPart.FishermanSell, new Renderer[0]) };
+                var raki = new GameObject("Option_RakiBalik"); raki.transform.SetParent(talk.transform, false);
+                var finish = new GameObject("Option_FinishRakiBalik"); finish.transform.SetParent(talk.transform, false);
+                st.interactables = new[] { talkIt, Part(sell, InteractionPart.FishermanSell, new Renderer[0]), Part(raki, InteractionPart.FishermanRakiBalik, new Renderer[0]),
+                                           Part(finish, InteractionPart.FishermanFinish, new Renderer[0]) };
                 Log($"Fisherman inside at ({fisherPos.x:F1}, {fisherPos.y:F2}, {fisherPos.z:F1}), floor {floorY:F2}, looking {faceW}");
             }
             else Log("Villager prefab missing (Resources/Villager): no fisherman — run Tools > Vineyard > Setup Villagers");
@@ -624,13 +692,14 @@ namespace Vineyard.EditorTools
                 cells += ClearDetails(terrain, tableP, Mathf.Max(tableHalf.x, tableHalf.y) + 0.8f);
             }
             Log($"Cleared {removed} decor objects and {cells} grass cells");
+            tableMsg += "; " + BuildClarinetist(root, hut.transform, dinner, terrain);
             return $"hut: placed {Vector2.Distance(bestP, bridge):F0} m from the bridge on the east bank ({cols} colliders), fisherman inside; {rackMsg}; {tableMsg}";
         }
 
         static string BuildTable(Transform root, GameObject hut, Vector2 hutP, Vector2 face, Vector2 hutHalf, List<StreamPoint> stream,
-                                 Terrain terrain, Vector2 bridge, out Vector2 tableP, out Vector2 tableHalf, out Quaternion tableRot)
+                                 Terrain terrain, Vector2 bridge, out Vector2 tableP, out Vector2 tableHalf, out Quaternion tableRot, out DinnerTable dinner)
         {
-            tableP = default; tableHalf = Vector2.zero; tableRot = Quaternion.identity;
+            tableP = default; tableHalf = Vector2.zero; tableRot = Quaternion.identity; dinner = null;
             var group = new GameObject("FishermanTable").transform;
             group.SetParent(root, false);
             int placed = 0;
@@ -709,11 +778,248 @@ namespace Vineyard.EditorTools
             // The furniture ships with dynamic rigidbodies: players would knock the chairs around.
             foreach (var body in group.GetComponentsInChildren<Rigidbody>(true)) { body.isKinematic = true; body.useGravity = false; }
             Physics.SyncTransforms();
-            return $"table: {placed} Dining Set pieces next to the hut";
+            string dress = DressTable(root, group, s, out dinner);
+            return $"table: {placed} Dining Set pieces next to the hut, {dress}";
+        }
+
+        // ------------------------------------------------------------------ the dinner table: place settings, seats, rakı
+
+        static Material GenMat(string name, Color c, float smooth, bool transparent)
+        {
+            if (!AssetDatabase.IsValidFolder(GenDir)) AssetDatabase.CreateFolder("Assets/_Project/Generated", "Fishing");
+            string path = $"{GenDir}/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(m, path); }
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", smooth);
+            if (transparent)
+            {
+                m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+                m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetFloat("_ZWrite", 0f);
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            }
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         static T Deep<T>(Transform root, string name) where T : Component =>
             root.GetComponentsInChildren<T>(true).FirstOrDefault(c => c.name == name);
+
+        /// <summary>
+        /// One DiningSetForGame in front of every chair (plate, cutlery, napkin, rakı glass), a seat point per chair,
+        /// a grilled fish per plate and liquid per glass (hidden until served), the rakı bottle in the middle and the
+        /// <see cref="DinnerTable"/> station that runs it all.
+        /// </summary>
+        static string DressTable(Transform root, Transform group, float scale, out DinnerTable dinner)
+        {
+            dinner = null;
+            var setPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlaceSettingPrefab);
+            var table = group.Cast<Transform>().FirstOrDefault(t => t.name.StartsWith("Dining Table"));
+            var chairs = group.Cast<Transform>().Where(t => t.name.StartsWith("Dining Chair")).ToList();
+            if (setPrefab == null || table == null || chairs.Count == 0) return $"no place settings ({PlaceSettingPrefab} / table / chairs missing)";
+
+            var st = Station<DinnerTable>(root, "Station_DinnerTable", "Table");
+            dinner = st;
+            var rakiPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(RakiPrefabPath);
+            st.drink = rakiPrefab ? rakiPrefab.GetComponent<Drink>() : null;
+
+            var tb = WinerySetup.WorldBounds(table);
+            float top = tb.max.y;
+            Vector3 centre = tb.center;
+            var glassMat = GenMat("RakiGlass_Glass", new Color(0.88f, 0.94f, 1f, 0.28f), 0.95f, true);
+            var liquidMat = GenMat("RakiGlass_Liquid", new Color(0.94f, 0.94f, 0.9f, 1f), 0.75f, false);
+            var fishTable = FishTable.Instance;
+            var fishModel = fishTable != null ? (fishTable.Get(1) ?? fishTable.Get(0)) : null;
+
+            var seats = new List<Transform>(); var fish = new List<GameObject>(); var liquids = new List<Transform>(); var glassList = new List<Transform>();
+            var parts = new List<WineryInteractable>();
+            WineryInteractable Part(GameObject go, InteractionPart p, int index, Collider[] cols)
+            {
+                var wi = go.AddComponent<WineryInteractable>();
+                wi.station = st; wi.part = p; wi.index = index;
+                wi.highlightRenderers = go.GetComponentsInChildren<Renderer>(true);
+                wi.colliders = cols;
+                parts.Add(wi);
+                return wi;
+            }
+
+            for (int i = 0; i < chairs.Count; i++)
+            {
+                var chair = chairs[i];
+                chair.name = $"Dining Chair {i + 1}";
+                // The chair's side of the table: towards the table along the table's short axis.
+                float side = Mathf.Sign(chair.localPosition.z);
+                Vector3 facing = group.rotation * new Vector3(0f, 0f, -side);
+                var cb = WinerySetup.WorldBounds(chair);
+
+                // Seat point: on the ground in the chair, looking at the table.
+                var seat = new GameObject($"Seat_{i + 1}").transform;
+                seat.SetParent(group, false);
+                seat.SetPositionAndRotation(new Vector3(cb.center.x, cb.min.y, cb.center.z) + facing * 0.05f, Quaternion.LookRotation(facing, Vector3.up));
+                seats.Add(seat);
+
+                // Chair: sit down / stand up.
+                var chairCols = chair.GetComponentsInChildren<Collider>(true);
+                if (chairCols.Length == 0)
+                {
+                    var bc = chair.gameObject.AddComponent<BoxCollider>();
+                    bc.center = chair.InverseTransformPoint(cb.center);
+                    bc.size = new Vector3(cb.size.x / chair.lossyScale.x, cb.size.y / chair.lossyScale.y, cb.size.z / chair.lossyScale.z);
+                    chairCols = new Collider[] { bc };
+                }
+                Part(chair.gameObject, InteractionPart.Chair, i, chairCols);
+
+                // Place setting: its plate where the demo's big plate was (in front of the chair, 0.16 in from it).
+                var set = (GameObject)PrefabUtility.InstantiatePrefab(setPrefab, group);
+                PrefabUtility.UnpackPrefabInstance(set, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);   // parts get removed / added below
+                set.name = $"PlaceSetting_{i + 1}";
+                set.transform.localRotation = chair.localRotation;
+                set.transform.localScale = Vector3.one;
+                set.transform.localPosition = Vector3.zero;
+                foreach (var body in set.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(body);
+                ConvertToUrp(set);
+                var plate = Deep<Transform>(set.transform, "plate_small");
+                Vector3 target = group.TransformPoint(new Vector3(chair.localPosition.x, 0f, chair.localPosition.z - side * 0.16f));
+                if (plate)
+                {
+                    var pb = WinerySetup.WorldBounds(plate);
+                    set.transform.position += new Vector3(target.x - pb.center.x, top + 0.003f - pb.min.y, target.z - pb.center.z);
+                }
+                else set.transform.position = new Vector3(target.x, top, target.z);
+                Physics.SyncTransforms();
+                // Small props don't need colliders (they would only catch the aim); the plate and glass get their own.
+                foreach (var c in set.GetComponentsInChildren<Collider>(true))
+                    if (!plate || c.transform != plate) Object.DestroyImmediate(c);
+
+                // Plate: a tall trigger box so aiming at the fish on it works; click = eat.
+                if (plate)
+                {
+                    var pb = WinerySetup.WorldBounds(plate);
+                    var box = plate.GetComponent<BoxCollider>() ?? plate.gameObject.AddComponent<BoxCollider>();
+                    box.isTrigger = true;
+                    Vector3 ls = plate.lossyScale;
+                    box.size = new Vector3(pb.size.x / ls.x, 0.12f / ls.y, pb.size.z / ls.z);
+                    box.center = plate.InverseTransformPoint(new Vector3(pb.center.x, pb.min.y + 0.06f, pb.center.z));
+                    var plateIt = Part(plate.gameObject, InteractionPart.Plate, i, new Collider[] { box });
+
+                    // Grilled fish on the plate (hidden until rakı-balık is served).
+                    GameObject f = fishModel != null && fishModel.model != null
+                        ? FishOnPlate(fishModel.model, group, new Vector3(pb.center.x, pb.max.y, pb.center.z), group.rotation * Vector3.right, Mathf.Min(pb.size.x, pb.size.z) * 0.95f)
+                        : null;
+                    if (f)
+                    {
+                        f.name = $"GrilledFish_{i + 1}";
+                        f.SetActive(false);
+                        plateIt.highlightRenderers = plateIt.highlightRenderers.Concat(f.GetComponentsInChildren<Renderer>(true)).ToArray();
+                    }
+                    fish.Add(f);
+                }
+                else fish.Add(null);
+
+                // Rakı glass: real glass material, a liquid column inside (hidden until poured), click = pour / drink.
+                var glass = Deep<Transform>(set.transform, "RakiGlass");
+                Transform liquid = null;
+                if (glass)
+                {
+                    foreach (var r in glass.GetComponentsInChildren<Renderer>(true))
+                    {
+                        var mats = r.sharedMaterials;
+                        for (int m = 0; m < mats.Length; m++) mats[m] = glassMat;
+                        r.sharedMaterials = mats;
+                        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                    var gb = WinerySetup.WorldBounds(glass);
+                    float d = Mathf.Min(gb.size.x, gb.size.z) * 0.78f, hgt = gb.size.y * 0.78f;
+                    liquid = new GameObject($"Liquid_{i + 1}").transform;
+                    liquid.position = new Vector3(gb.center.x, gb.min.y + gb.size.y * 0.06f, gb.center.z);
+                    var col = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    col.name = "Column";
+                    Object.DestroyImmediate(col.GetComponent<Collider>());
+                    col.transform.SetParent(liquid, false);
+                    col.transform.localScale = new Vector3(d, hgt * 0.5f, d);
+                    col.transform.localPosition = new Vector3(0f, hgt * 0.5f, 0f);
+                    var cr = col.GetComponent<MeshRenderer>();
+                    cr.sharedMaterial = liquidMat;
+                    cr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    liquid.SetParent(group, true);
+                    liquid.gameObject.SetActive(false);
+
+                    var gbox = glass.gameObject.AddComponent<BoxCollider>();
+                    gbox.isTrigger = true;
+                    Vector3 ls = glass.lossyScale;
+                    gbox.center = glass.InverseTransformPoint(gb.center);
+                    gbox.size = new Vector3(Mathf.Max(gb.size.x, 0.08f) / ls.x, (gb.size.y + 0.03f) / ls.y, Mathf.Max(gb.size.z, 0.08f) / ls.z);
+                    Part(glass.gameObject, InteractionPart.Glass, i, new Collider[] { gbox });
+                }
+                liquids.Add(liquid);
+                glassList.Add(glass);
+            }
+
+            // The rakı bottle in the middle of the table (hidden until served).
+            GameObject bottle = null;
+            if (rakiPrefab != null)
+            {
+                bottle = (GameObject)PrefabUtility.InstantiatePrefab(rakiPrefab, group);
+                bottle.name = "RakiBottle";
+                bottle.transform.localScale = Vector3.one / Mathf.Max(0.01f, scale);   // real size inside the scaled group
+                bottle.transform.rotation = group.rotation * Quaternion.Euler(0f, 25f, 0f);
+                var bb = WinerySetup.WorldBounds(bottle.transform);
+                bottle.transform.position += new Vector3(centre.x - bb.center.x, top + 0.002f - bb.min.y, centre.z - bb.center.z);
+                bb = WinerySetup.WorldBounds(bottle.transform);
+                var bbox = bottle.AddComponent<BoxCollider>();
+                bbox.isTrigger = true;
+                Vector3 ls = bottle.transform.lossyScale;
+                bbox.center = bottle.transform.InverseTransformPoint(bb.center);
+                bbox.size = new Vector3((bb.size.x + 0.04f) / ls.x, (bb.size.y + 0.02f) / ls.y, (bb.size.z + 0.04f) / ls.z);
+                Part(bottle, InteractionPart.TableBottle, 0, new Collider[] { bbox });
+                bottle.SetActive(false);
+            }
+
+            st.seats = seats.ToArray();
+            st.fish = fish.ToArray();
+            st.glassLiquid = liquids.ToArray();
+            st.glasses = glassList.ToArray();
+            st.bottle = bottle;
+            st.interactables = parts.ToArray();
+            int glasses = liquids.Count(l => l);
+            return $"{chairs.Count} sittable chairs, {chairs.Count} place settings ({glasses} rakı glasses), rakı bottle {(bottle ? "ok" : "MISSING")}, fish on plates {(fish.Any(f => f) ? "ok" : "MISSING")}";
+        }
+
+        /// <summary>The fish model lying flat on a plate, across the table, <paramref name="length"/> m long.</summary>
+        static GameObject FishOnPlate(GameObject model, Transform parent, Vector3 plateTop, Vector3 across, float length)
+        {
+            var f = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            PrefabUtility.UnpackPrefabInstance(f, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            foreach (var c in f.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var body in f.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(body);
+            f.transform.localScale = Vector3.one;
+            // Lying on its side: whichever turn leaves it flattest.
+            Quaternion best = Quaternion.identity;
+            float bestRatio = float.MaxValue;
+            foreach (var q in new[] { Quaternion.identity, Quaternion.Euler(0f, 0f, 90f), Quaternion.Euler(90f, 0f, 0f) })
+            {
+                f.transform.rotation = q;
+                var b = WinerySetup.WorldBounds(f.transform);
+                float ratio = b.size.y / Mathf.Max(1e-4f, Mathf.Max(b.size.x, b.size.z));
+                if (ratio < bestRatio) { bestRatio = ratio; best = q; }
+            }
+            f.transform.rotation = best;
+            var fb = WinerySetup.WorldBounds(f.transform);
+            Vector3 longAxis = fb.size.x >= fb.size.z ? Vector3.right : Vector3.forward;
+            f.transform.rotation = Quaternion.Euler(0f, Vector3.SignedAngle(longAxis, new Vector3(across.x, 0f, across.z), Vector3.up), 0f) * best;
+            fb = WinerySetup.WorldBounds(f.transform);
+            float ext = Mathf.Max(fb.size.x, fb.size.z);
+            if (ext > 1e-4f) f.transform.localScale = Vector3.one * (length / ext);
+            fb = WinerySetup.WorldBounds(f.transform);
+            f.transform.position += new Vector3(plateTop.x - fb.center.x, plateTop.y + 0.002f - fb.min.y, plateTop.z - fb.center.z);
+            f.transform.SetParent(parent, true);
+            foreach (var r in f.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return f;
+        }
 
         static Vector2 RotHalf(Vector2 half, Quaternion rot)
         {
@@ -892,6 +1198,144 @@ namespace Vineyard.EditorTools
 
         // ------------------------------------------------------------------ helpers
 
+        // ------------------------------------------------------------------ the clarinet player by the table
+
+        static AudioClip Song()
+        {
+            string path = SongPath;
+            if (AssetDatabase.LoadAssetAtPath<AudioClip>(path) == null)
+            {
+                var guid = AssetDatabase.FindAssets("TARKAN t:AudioClip").FirstOrDefault() ?? AssetDatabase.FindAssets("ALLAH t:AudioClip").FirstOrDefault();
+                path = guid != null ? AssetDatabase.GUIDToAssetPath(guid) : null;
+            }
+            if (path == null) return null;
+            // A whole song: streamed from disk instead of decompressed into memory.
+            if (AssetImporter.GetAtPath(path) is AudioImporter ai)
+            {
+                var ss = ai.defaultSampleSettings;
+                if (ss.loadType != AudioClipLoadType.Streaming)
+                {
+                    ss.loadType = AudioClipLoadType.Streaming;
+                    ai.defaultSampleSettings = ss;
+                    ai.SaveAndReimport();
+                }
+            }
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+        }
+
+        static string BuildClarinetist(Transform root, Transform hut, DinnerTable dinner, Terrain terrain)
+        {
+            var bodyModel = AssetDatabase.LoadAssetAtPath<GameObject>(ClarinetPlayerFbx);
+            var group = root.Find("FishermanTable");
+            if (bodyModel == null) return $"clarinetist: {ClarinetPlayerFbx} missing";
+            if (group == null || dinner == null) return "clarinetist: no table";
+
+            var go = new GameObject("Clarinetist");
+            go.transform.SetParent(root, false);
+            go.AddComponent<NetworkIdentity>();
+            go.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
+
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(bodyModel, go.transform);
+            PrefabUtility.UnpackPrefabInstance(model, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            model.name = "Model";
+            model.transform.localPosition = Vector3.zero;
+            ConvertToUrp(model);
+            foreach (var an in model.GetComponentsInChildren<Animator>(true)) Object.DestroyImmediate(an);
+            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
+
+            // Face +Z (the mouth socket is in front of the head).
+            var head = Deep<Transform>(model.transform, "Head");
+            var socket = Deep<Transform>(model.transform, "Clarinet_MouthSocket");
+            if (head && socket)
+            {
+                Vector3 f = socket.position - head.position; f.y = 0f;
+                if (f.sqrMagnitude > 1e-8f)
+                {
+                    float yaw = -Vector3.SignedAngle(Vector3.forward, f, Vector3.up);
+                    model.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * model.transform.rotation;
+                    Log($"Clarinetist: turned {yaw:F0}° so he faces forward");
+                }
+            }
+            else Log($"Clarinetist: Head {(head ? "ok" : "MISSING")}, Clarinet_MouthSocket {(socket ? "ok" : "MISSING")}");
+
+            // Real size (1.78 m), feet on the ground.
+            var b = WinerySetup.WorldBounds(model.transform);
+            float scale = b.size.y > 0.01f ? 1.78f / b.size.y : 1f;
+            model.transform.localScale *= scale;
+            b = WinerySetup.WorldBounds(model.transform);
+            model.transform.position += Vector3.up * (go.transform.position.y - b.min.y);
+            Log($"Clarinetist: model {b.size.y / scale:F2} high in the file, scaled ×{scale:F3}");
+
+            // The clarinet at the mouth socket (same file units as the body).
+            string clarinetMsg = "no clarinet";
+            var clModel = AssetDatabase.LoadAssetAtPath<GameObject>(ClarinetFbx);
+            if (clModel != null)
+            {
+                var cl = (GameObject)PrefabUtility.InstantiatePrefab(clModel, model.transform);
+                PrefabUtility.UnpackPrefabInstance(cl, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                cl.name = "Clarinet";
+                ConvertToUrp(cl);
+                cl.transform.localScale = Vector3.one;
+                if (socket) { cl.transform.SetPositionAndRotation(socket.position, socket.rotation); cl.transform.SetParent(socket, true); }
+                var cb = WinerySetup.WorldBounds(cl.transform);
+                float len = Mathf.Max(cb.size.x, Mathf.Max(cb.size.y, cb.size.z));
+                if (len < 0.3f || len > 1.2f)
+                {
+                    // Different units in the two files: make it a 66 cm clarinet, keeping its pivot at the socket.
+                    cl.transform.localScale *= 0.66f / Mathf.Max(0.001f, len);
+                    cb = WinerySetup.WorldBounds(cl.transform);
+                    Log($"Clarinetist: clarinet was {len:F2} m long, rescaled to 0.66 m");
+                    len = 0.66f;
+                }
+                float fromMouth = socket ? Vector3.Distance(cb.ClosestPoint(socket.position), socket.position) : -1f;
+                clarinetMsg = $"clarinet {len:F2} m at the {(socket ? "mouth socket" : "model root")}";
+                Log($"Clarinetist: clarinet bounds {cb.center} size {cb.size}, {fromMouth:F2} m from the mouth");
+            }
+
+            // Station: where he strolls, the song, the click zone.
+            var tb = WinerySetup.WorldBounds(group);
+            var cn = go.AddComponent<Clarinetist>();
+            cn.displayName = "Clarinet Player";
+            cn.table = dinner;
+            cn.tableCentre = tb.center;
+            cn.ringRadius = Mathf.Max(tb.extents.x, tb.extents.z) + 0.7f;
+
+            Vector3 away = tb.center - (hut ? WinerySetup.WorldBounds(hut).center : tb.center - Vector3.forward);
+            away.y = 0f; away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.forward;
+            Vector3 start = tb.center + away * cn.ringRadius;
+            start.y = terrain ? terrain.SampleHeight(start) + terrain.transform.position.y : tb.min.y;
+            go.transform.SetPositionAndRotation(start, Quaternion.LookRotation(-away, Vector3.up));
+            // He walks in from the hut side when rakı-balık is ordered (and back there when it ends).
+            Vector3 entry = tb.center - away * (cn.ringRadius + 2.2f);
+            entry.y = terrain ? terrain.SampleHeight(entry) + terrain.transform.position.y : tb.min.y;
+            cn.entryPoint = entry;
+
+            var src = go.AddComponent<AudioSource>();
+            src.clip = Song();
+            src.playOnAwake = false;
+            src.loop = true;
+            src.volume = 0f;
+            src.spatialBlend = 1f;
+            src.rolloffMode = AudioRolloffMode.Logarithmic;
+            src.minDistance = 3f;
+            src.maxDistance = 35f;
+            src.dopplerLevel = 0f;
+            cn.music = src;
+
+            var zone = new GameObject("PlayZone");
+            zone.transform.SetParent(go.transform, false);
+            var cap = zone.AddComponent<CapsuleCollider>();
+            cap.isTrigger = true; cap.center = new Vector3(0f, 0.9f, 0f); cap.radius = 0.4f; cap.height = 1.8f;
+            var wi = zone.AddComponent<WineryInteractable>();
+            wi.station = cn; wi.part = InteractionPart.ClarinetEar; wi.index = 0;
+            wi.highlightRenderers = model.GetComponentsInChildren<Renderer>(true);
+            wi.colliders = new Collider[] { cap };
+            cn.interactables = new[] { wi };
+
+            Log($"Clarinetist at ({start.x:F1}, {start.y:F2}, {start.z:F1}), strolls {cn.ringRadius:F1} m around the table; song {(src.clip ? src.clip.name : "MISSING")}");
+            return $"clarinetist: {clarinetMsg}, song {(src.clip ? "ok" : "MISSING")}";
+        }
+
         static T Station<T>(Transform parent, string name, string display) where T : WineryStation
         {
             var go = new GameObject(name);
@@ -928,6 +1372,7 @@ namespace Vineyard.EditorTools
             var table = root ? root.Find("FishermanTable") : null;
             var fisher = root ? root.Find("Fisherman") : null;
             var rack = root ? root.Find("RodRack") : null;
+            var clar = root ? root.Find("Clarinetist") : null;
             if (!hut) return "screenshots: skipped (no hut)";
             Directory.CreateDirectory(ShotDir);
 
@@ -935,6 +1380,17 @@ namespace Vineyard.EditorTools
             Vector3 face = fisher ? fisher.forward : hut.forward;
             Vector3 c = hb.center;
             var shots = new List<string>();
+
+            // The meal shot shows everything that is hidden until served: the fish, the bottle, full glasses.
+            var dinner = root.GetComponentInChildren<DinnerTable>(true);
+            var hidden = new List<GameObject>();
+            if (dinner)
+            {
+                if (dinner.fish != null) hidden.AddRange(dinner.fish.Where(f => f));
+                if (dinner.glassLiquid != null) hidden.AddRange(dinner.glassLiquid.Where(l => l).Select(l => l.gameObject));
+                if (dinner.bottle) hidden.Add(dinner.bottle);
+            }
+            try
             {
                 Shot("1_overview", c + face * 13f + Vector3.up * 9f + Vector3.Cross(Vector3.up, face) * 6f, c, 50f, shots);
                 Shot("2_front", c + face * 6.5f + Vector3.up * 1.2f, new Vector3(c.x, hb.min.y + 1.3f, c.z), 60f, shots);
@@ -950,10 +1406,25 @@ namespace Vineyard.EditorTools
                     var tb = WinerySetup.WorldBounds(table);
                     Vector3 dir = (tb.center - c); dir.y = 0f; dir.Normalize();
                     Shot("3_table", tb.center + dir * 3.5f + face * 2f + Vector3.up * 1.6f, tb.center, 60f, shots);
+                    foreach (var go in hidden) go.SetActive(true);
+                    Shot("7_meal", tb.center + dir * 1.2f + face * 0.9f + Vector3.up * 1.35f, tb.center, 55f, shots);
+                    if (dinner && dinner.seats != null && dinner.seats.Length > 0 && dinner.seats[0])
+                    {
+                        var s0 = dinner.seats[0];
+                        Shot("8_seated_view", s0.position + Vector3.up * 1.2f, s0.position + s0.forward * 1.2f + Vector3.up * 0.75f, 75f, shots);
+                    }
+                }
+                if (clar)
+                {
+                    // Close up from the front and from the side (to check the clarinet sits at his mouth).
+                    Vector3 cp = clar.position + Vector3.up * 1.1f;
+                    Shot("9_clarinetist", cp + clar.forward * 2.2f + Vector3.up * 0.3f, cp + Vector3.up * 0.25f, 50f, shots);
+                    Shot("10_clarinetist_side", cp + clar.right * 1.8f + clar.forward * 0.5f + Vector3.up * 0.4f, cp + Vector3.up * 0.4f, 45f, shots);
                 }
                 Shot("4_from_water", c - face * 12f + Vector3.up * 3f, c, 55f, shots);
                 Shot("5_map", c + Vector3.up * 45f + face * 0.01f, c, 0f, shots, ortho: 26f);
             }
+            finally { foreach (var go in hidden) if (go) go.SetActive(false); }
             return $"screenshots: {shots.Count} in {ShotDir}";
         }
 

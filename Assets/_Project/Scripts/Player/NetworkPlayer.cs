@@ -57,6 +57,7 @@ namespace Vineyard.Player
         };
 
         PlayerMotor motor;
+        Vineyard.Drinks.PlayerDrunk drunk;
 
         // ---- owner (local) state ----
         float yaw, pitch;
@@ -86,6 +87,7 @@ namespace Vineyard.Player
         void Awake()
         {
             motor = GetComponent<PlayerMotor>();
+            drunk = GetComponent<Vineyard.Drinks.PlayerDrunk>();
             SetCameraActive(false);
         }
 
@@ -192,6 +194,13 @@ namespace Vineyard.Player
             if (cameraRoot) cameraRoot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
+        /// <summary>Owner: turn the view (sitting down faces the table).</summary>
+        public void SetLook(float newYaw, float newPitch)
+        {
+            yaw = Mathf.Repeat(newYaw, 360f);
+            pitch = Mathf.Clamp(newPitch, minPitch, maxPitch);
+        }
+
         PlayerInputCmd SampleInput()
         {
             var cmd = new PlayerInputCmd { seq = nextSeq++, yaw = yaw };
@@ -202,6 +211,7 @@ namespace Vineyard.Player
                 cmd.moveY = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
                 cmd.sprint = kb.leftShiftKey.isPressed;
                 cmd.jump = jumpLatched;
+                if (drunk != null) drunk.Stagger(ref cmd.moveX, ref cmd.moveY);
             }
             jumpLatched = false;
             return cmd;

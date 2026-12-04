@@ -14,9 +14,10 @@ namespace Vineyard.Winery
         BucketPickup = 40,
         HammerPickup = 41,
         RodPickup = 42,
-        // 50+: leisure (fishing, the fisherman). None of them touch the bucket, and they can be used
+        // 50+: leisure (fishing, the fisherman, the dinner table). None of them touch the bucket, and they can be used
         // with a tool (hammer / rod) in hand.
-        FishingWater = 50, FishermanSell = 51, FishermanTalk = 52, RodRack = 54,
+        FishingWater = 50, FishermanSell = 51, FishermanTalk = 52, FishermanRakiBalik = 53, RodRack = 54, FishermanFinish = 55, ClarinetEar = 56,
+        Chair = 60, Glass = 61, Plate = 62, TableBottle = 63,
     }
 
     /// <summary>Anything that shows bucket contents (the carried bucket, or one standing on the ground).</summary>
@@ -82,7 +83,7 @@ namespace Vineyard.Winery
 
         public static bool IsLiquid(this ResourceType t) => t == ResourceType.GrapeJuice || t == ResourceType.Wine;
 
-        /// <summary>Fishing / fisherman parts: hands-free, allowed with a tool in hand.</summary>
+        /// <summary>Fishing / fisherman / dinner table parts: hands-free, allowed with a tool in hand.</summary>
         public static bool IsLeisure(this InteractionPart p) => (byte)p >= 50;
 
         /// <summary>Things lying on the ground that go into the hand (swapping whatever is held).</summary>

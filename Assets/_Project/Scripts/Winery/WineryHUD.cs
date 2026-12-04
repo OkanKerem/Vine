@@ -314,7 +314,8 @@ namespace Vineyard.Winery
                 nameColor = t == ResourceType.Empty ? light : ColorOf(t);
                 detail = $"{bucket.Amount} / {bucket.Capacity}{(t.IsLiquid() ? " L" : "")}";
                 if (!bucket.IsPouring)
-                    keys = (bucket.Amount > 0 ? "<color=#FFD98A>[G]</color> Empty    " : "") + "<color=#FFD98A>[Q]</color> Put down";
+                    keys = (t == ResourceType.Wine && bucket.Amount > 0 ? "<color=#FFD98A>[F]</color> Drink    " : "")
+                         + (bucket.Amount > 0 ? "<color=#FFD98A>[G]</color> Empty    " : "") + "<color=#FFD98A>[Q]</color> Put down";
             }
             else
             {

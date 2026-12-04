@@ -417,7 +417,7 @@ namespace Vineyard.Fishing
             if (tbl == null) return;
             int lines = 0;
             for (int i = 0; i < fish.counts.Count; i++) if (fish.counts[i] > 0) lines++;
-            Rect r = new Rect(w - 190, 106, 170, 28 + lines * 19);
+            Rect r = new Rect(w - 190, 106 + Vineyard.Drinks.DrunkEffect.HudHeight, 170, 28 + lines * 19);
             Box(r, Panel);
             Box(new Rect(r.xMax - 4, r.y, 4, r.height), Gold);
             Shadowed(new Rect(r.x + 14, r.y + 4, 150, 18), $"<b>FISH</b>  <color=#FFD98A>{fish.Value}</color>", left, Light);

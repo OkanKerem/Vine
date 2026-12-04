@@ -8,7 +8,8 @@ namespace Vineyard.Fishing
 {
     /// <summary>
     /// Local speech bubble above the fisherman (added to the local player by <see cref="PlayerFish"/>), opened by
-    /// clicking him. [1] sells your fish — sent to the host through the normal interaction request, and his answer shows in the bubble.
+    /// clicking him. Three choices — [1] sell your fish, [2] rakı-balık for the table (paid), [3] finish the
+    /// rakı-balık — sent to the host through the normal interaction request, and his answer shows in the bubble.
     /// [Esc] or walking away closes it. The cursor is free while it is open (<see cref="UiFocus.Modal"/>).
     /// </summary>
     public class FishermanDialog : MonoBehaviour
@@ -27,8 +28,8 @@ namespace Vineyard.Fishing
         static readonly string[] Greetings =
         {
             "Hoş geldin! The fish are biting today. What'll it be?",
-            "Ahoy, neighbour! Got something for me?",
-            "Welcome! Fresh fish fetch a good price today.",
+            "Ahoy, neighbour! Got something for me, or are you hungry?",
+            "Welcome! Nothing beats fresh fish and a glass of rakı by the stream.",
         };
 
         static readonly Color Paper = new Color(0.99f, 0.96f, 0.89f, 0.97f);
@@ -106,6 +107,8 @@ namespace Vineyard.Fishing
             if (kb == null || Time.unscaledTime - openedAt < 0.05f) return;
             if (kb.escapeKey.wasPressedThisFrame) { Close(); return; }
             if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) Choose(InteractionPart.FishermanSell);
+            if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Choose(InteractionPart.FishermanRakiBalik);
+            if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Choose(InteractionPart.FishermanFinish);
         }
 
         // ------------------------------------------------------------------ bubble
@@ -150,7 +153,7 @@ namespace Vineyard.Fishing
             bool waiting = pendingUntil > now;
             if (waiting) text = "Hmm, let me see...";
             const float bw = 400f, pad = 16f;
-            const int options = 1;
+            const int options = 3;
             float textH = textStyle.CalcHeight(new GUIContent(text), bw - pad * 2);
             float bh = 30f + textH + 12f + options * 50f + 30f;
             float bx = Mathf.Clamp(anchor.x - bw / 2f, 12f, w - bw - 12f);
@@ -184,6 +187,14 @@ namespace Vineyard.Fishing
             int value = fish != null ? fish.Value : 0;
             string sellSub = n > 0 ? $"{n} fish → +{value}" : "no fish yet";
             if (Option(new Rect(bx + 10, y, bw - 20, 44), 1, "Sell my fish", sellSub, n > 0 && !waiting)) Choose(InteractionPart.FishermanSell);
+            y += 50f;
+            string rbBlock = station.RakiBalikBlocked();
+            int people = station.MealPeople;
+            string rbSub = rbBlock ?? $"{people} {(people == 1 ? "person" : "people")} · {station.MealPrice(people)} money";
+            if (Option(new Rect(bx + 10, y, bw - 20, 44), 2, "Rakı-balık for the table", rbSub, rbBlock == null && !waiting)) Choose(InteractionPart.FishermanRakiBalik);
+            y += 50f;
+            bool meal = station.table != null && station.table.MealActive;
+            if (Option(new Rect(bx + 10, y, bw - 20, 44), 3, "Finish the rakı-balık", meal ? "clear the table · music stops" : "nothing to finish", meal && !waiting)) Choose(InteractionPart.FishermanFinish);
             y += 50f;
 
             Text(new Rect(bx, y + 2, bw, 22), "[Esc]  Goodbye", footStyle, new Color(Ink.r, Ink.g, Ink.b, 0.6f));

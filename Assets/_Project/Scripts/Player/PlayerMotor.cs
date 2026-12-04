@@ -20,14 +20,25 @@ namespace Vineyard.Player
         public CharacterController Controller { get; private set; }
         public float VerticalVelocity { get; set; }
 
+        Vineyard.Dining.PlayerSeat seat;
+
         void Awake()
         {
             Controller = GetComponent<CharacterController>();
+            seat = GetComponent<Vineyard.Dining.PlayerSeat>();
         }
 
         /// <summary>Advance the character by one tick using the given input.</summary>
         public void Step(in PlayerInputCmd cmd, float dt)
         {
+            // Sitting at a table: pinned to the chair (host and predicting owner alike), input ignored.
+            if (seat != null && seat.IsSeated)
+            {
+                Teleport(seat.SeatPosition);
+                VerticalVelocity = 0f;
+                return;
+            }
+
             Quaternion yawRot = Quaternion.Euler(0f, cmd.yaw, 0f);
             Vector3 wish = yawRot * new Vector3(cmd.moveX, 0f, cmd.moveY);
             wish = Vector3.ClampMagnitude(wish, 1f);
