@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
+using Vineyard.UI;
 
 namespace Vineyard.Winery
 {
@@ -51,6 +53,182 @@ namespace Vineyard.Winery
         void Update()
         {
             if (interactor != null && interactor.isLocalPlayer) hints.Tick(interactor, bucket);
+        }
+
+        // ------------------------------------------------------------------ scene UI (GameUI canvas)
+
+        void LateUpdate()
+        {
+            var ui = GameUI.Instance;
+            if (ui == null || interactor == null || !interactor.isLocalPlayer) return;
+            PushUI(ui);
+        }
+
+        void PushUI(GameUI ui)
+        {
+            var prompt = interactor.CurrentPrompt;
+            bool hasTarget = interactor.Current != null;
+            if (menu == null) menu = GetComponent<Vineyard.Upgrades.UpgradeMenu>();
+            bool menuOpen = menu != null && menu.Open;
+
+            // Crosshair dot.
+            if (ui.crosshair)
+            {
+                GameUI.Show(ui.crosshair.gameObject, !UiFocus.Modal);
+                float cs = hasTarget ? (prompt.actionable ? 9f : 7f) : 5f;
+                ui.crosshair.rectTransform.sizeDelta = new Vector2(cs, cs);
+                ui.crosshair.color = hasTarget && prompt.actionable ? WineUI.Cream : new Color(1f, 1f, 1f, 0.8f);
+            }
+
+            // Prompt.
+            bool showPrompt = hasTarget && !UiFocus.Modal;
+            var p = ui.prompt;
+            GameUI.Show(p.root, showPrompt);
+            if (showPrompt)
+            {
+                GameUI.Set(p.title, prompt.title);
+                GameUI.Set(p.action, prompt.actionable ? $"<color=#{GameUI.Hex(WineUI.Wine)}><b>[LMB]</b></color>  {prompt.action}" : prompt.blockReason,
+                           prompt.actionable ? WineUI.Ink : WineUI.Bad);
+                GameUI.Set(p.status, prompt.status);
+                bool bar = prompt.progress >= 0f;
+                if (p.bar.root) GameUI.Show(p.bar.root.parent.gameObject, bar);
+                if (bar) p.bar.Set(prompt.progress);
+            }
+
+            // Machine upgrade chip.
+            var up = showPrompt ? interactor.AimedUpgradeable : null;
+            GameUI.Show(ui.chip.root, up != null);
+            if (up != null) PushChip(ui.chip, up);
+
+            // Hand, money, goal.
+            GameUI.Show(ui.hand.root, bucket != null && !menuOpen && !(builder != null && builder.HasHammer && builder.BuildMode));
+            GameUI.Show(ui.buildHint ? ui.buildHint.gameObject : null, builder != null && builder.HasHammer && builder.BuildMode);
+            if (ui.hand.root && ui.hand.root.activeSelf) PushHand(ui.hand, ui);
+
+            var bottle = GiantWineBottleController.Instance;
+            GameUI.Show(ui.money.root, bottle != null);
+            GameUI.Show(ui.goal.root, bottle != null);
+            if (bottle != null)
+            {
+                double m = bottle.Money;
+                if (m != lastMoney) { if (lastMoney >= 0) moneyPulse = 1f; lastMoney = m; }
+                moneyPulse = Mathf.MoveTowards(moneyPulse, 0f, Time.unscaledDeltaTime * 2f);
+                GameUI.Set(ui.money.value, GiantWineBottleController.FormatMoney(m));
+                ui.money.value.transform.localScale = Vector3.one * (1f + moneyPulse * 0.18f);
+                // Under the connection panel (IMGUI, screen pixels) when it is there.
+                var mrt = (RectTransform)ui.money.root.transform;
+                var canvas = ui.GetComponent<Canvas>();
+                float scale = canvas ? Mathf.Max(0.01f, canvas.scaleFactor) : 1f;
+                mrt.anchoredPosition = new Vector2(mrt.anchoredPosition.x, -Mathf.Max(20f, Vineyard.UI.ConnectionUI.PanelBottom / scale + 10f));
+                GameUI.Set(ui.goal.value, $"{bottle.Wine:N0} / {bottle.capacity:N0} L");
+                ui.goal.bar.Set(bottle.Fill);
+            }
+
+            // Tip.
+            float now = Time.unscaledTime;
+            GameUI.Show(ui.tip.root.gameObject, hints.Visible);
+            if (hints.Visible)
+            {
+                float age = now - hints.ShownAt;
+                ui.tip.root.alpha = Mathf.Clamp01(age / 0.25f) * Mathf.Clamp01((OnboardingHints.Duration - age) / 0.6f);
+                GameUI.Set(ui.tip.text, hints.Text);
+                if (ui.tip.timer) ui.tip.timer.fillAmount = Mathf.Clamp01(1f - age / OnboardingHints.Duration);
+            }
+
+            // Floating texts.
+            floaters.RemoveAll(f => now - f.time > 1.6f);
+            if (playerCam == null) playerCam = GetComponentInChildren<Camera>();
+            var cam = playerCam != null && playerCam.enabled ? playerCam : Camera.main;
+            ui.BeginFloaters();
+            foreach (var f in floaters)
+            {
+                float age = now - f.time;
+                Color c = f.text.StartsWith("-") ? new Color(1f, 0.85f, 0.6f) : new Color(0.8f, 1f, 0.6f);
+                c.a = Mathf.Clamp01((1.6f - age) / 0.5f);
+                ui.Floater(cam, f.pos + Vector3.up * age * 0.6f, f.text, c);
+            }
+            ui.EndFloaters();
+        }
+
+        void PushChip(GameUI.ChipRefs c, IUpgradeable up)
+        {
+            float now = Time.unscaledTime;
+            int max = up.MaxUpgradeLevel, lvl = up.UpgradeLevel;
+            bool maxed = lvl >= max;
+            var bank = GiantWineBottleController.Instance;
+            bool afford = maxed || (bank != null && bank.Money + 1e-6 >= up.NextUpgradeCost);
+            float hold = menu != null ? menu.HoldProgress : 0f;
+            float denied = menu != null ? Mathf.Clamp01(1f - (now - menu.DeniedAt) / 0.45f) : 0f;
+            float bought = menu != null ? Mathf.Clamp01(1f - (now - menu.BoughtAt) / 0.5f) : 0f;
+            string delta = null;
+            if (!maxed && up.UpgradeStats != null)
+                foreach (var st in up.UpgradeStats)
+                    if (st.next != null) { delta = $"{st.label}  {st.now}  →  <color=#{GameUI.Hex(WineUI.LeafDark)}><b>{st.next}</b></color>"; break; }
+            var le = c.root.GetComponent<LayoutElement>();
+            if (le) le.preferredHeight = le.minHeight = delta != null ? 70f : 46f;
+            c.root.transform.localPosition = new Vector3(Mathf.Sin(now * 70f) * 6f * denied, c.root.transform.localPosition.y, 0f);
+            if (c.hold) { c.hold.fillAmount = Mathf.Max(hold, bought); }
+            GameUI.Set(c.key, maxed ? "" : afford ? "Hold <b>[U]</b>" : "<b>[U]</b>");
+            for (int i = 0; i < c.pips.Length; i++)
+            {
+                if (!c.pips[i]) continue;
+                GameUI.Show(c.pips[i].gameObject, i < max);
+                c.pips[i].color = i < lvl ? WineUI.Leaf : new Color(0.36f, 0.22f, 0.1f, 0.25f);
+            }
+            GameUI.Set(c.price, maxed ? "<b>MAX</b>" : $"<b>{GiantWineBottleController.FormatMoney(up.NextUpgradeCost)}</b>",
+                       maxed ? WineUI.LeafDark : afford ? WineUI.Ink : WineUI.Bad);
+            GameUI.Set(c.delta, delta);
+        }
+
+        void PushHand(GameUI.HandRefs hd, GameUI ui)
+        {
+            bool hammer = builder != null && builder.HasHammer;
+            if (bucket.Amount != lastAmount) { if (lastAmount >= 0) bucketPulse = 1f; lastAmount = bucket.Amount; }
+            bucketPulse = Mathf.MoveTowards(bucketPulse, 0f, Time.unscaledDeltaTime * 2.5f);
+            var t = bucket.Type;
+            bool rodHeld = !hammer && rod != null && rod.HasRod;
+            bool hasBucket = !hammer && !rodHeld && bucket.HasBucket;
+
+            string name, detail = null, keys = null;
+            Color nameColor = WineUI.Ink;
+            Texture2D tex = null;
+            if (hammer) { name = "Hammer"; keys = "<b>[B]</b> Build    <b>[Q]</b> Put down"; tex = hammerIcon; }
+            else if (rodHeld) { name = "Fishing Rod"; detail = "Click the stream to fish"; keys = "<b>[Q]</b> Put down"; tex = rodIcon; }
+            else if (hasBucket)
+            {
+                name = t == ResourceType.Empty ? "Empty bucket" : t.Label();
+                nameColor = t == ResourceType.Wine ? WineUI.Wine : WineUI.Ink;
+                tex = bucketIcon;
+                if (!bucket.IsPouring)
+                    keys = (t == ResourceType.Wine && bucket.Amount > 0 ? "<b>[F]</b> Drink    " : "")
+                         + (bucket.Amount > 0 ? "<b>[G]</b> Empty    " : "") + "<b>[Q]</b> Put down";
+            }
+            else { name = "Empty hand"; nameColor = WineUI.InkSoft; detail = "Click a bucket, hammer or rod"; }
+
+            if (hd.icon)
+            {
+                hd.icon.sprite = tex != null ? IconSprite(tex) : ui.iconBucket;
+                hd.icon.color = hammer || rodHeld || hasBucket ? Color.white : new Color(1f, 1f, 1f, 0.25f);
+                hd.icon.transform.localScale = Vector3.one * (1f + bucketPulse * 0.08f);
+            }
+            GameUI.Set(hd.name, name, nameColor);
+            GameUI.Set(hd.amount, hasBucket ? $"{bucket.Amount} / {bucket.Capacity}{(t.IsLiquid() ? " L" : "")}" : null);
+            if (hd.bar.root) GameUI.Show(hd.bar.root.gameObject, hasBucket);
+            if (hasBucket) hd.bar.Set(bucket.Fill, t == ResourceType.Wine ? ui.barFillWine : ui.barFill);
+            GameUI.Set(hd.detail, hasBucket ? null : detail);
+            GameUI.Set(hd.keys, keys);
+        }
+
+        static readonly Dictionary<Texture2D, Sprite> iconSprites = new Dictionary<Texture2D, Sprite>();
+
+        /// <summary>A sprite for one of the hand icons (assigned as textures on the player prefab).</summary>
+        static Sprite IconSprite(Texture2D t)
+        {
+            if (iconSprites.TryGetValue(t, out var s) && s) return s;
+            s = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f);
+            s.name = t.name;
+            iconSprites[t] = s;
+            return s;
         }
 
         static Color ColorOf(ResourceType t)
@@ -106,57 +284,71 @@ namespace Vineyard.Winery
 
         void OnGUI()
         {
-            if (interactor == null || !interactor.isLocalPlayer) return;
+            if (interactor == null || !interactor.isLocalPlayer || GameUI.Instance != null) return;   // the scene UI draws instead
             Styles();
             float w = Screen.width, h = Screen.height;
             var prompt = interactor.CurrentPrompt;
             bool hasTarget = interactor.Current != null;
 
-            // Crosshair (grows and turns gold when something is clickable).
-            float cs = hasTarget ? (prompt.actionable ? 9f : 7f) : 4f;
-            Color cc = hasTarget ? (prompt.actionable ? Gold : new Color(1f, 1f, 1f, 0.8f)) : new Color(1f, 1f, 1f, 0.7f);
-            Box(new Rect(w / 2 - cs / 2 - 1, h / 2 - 1.5f, cs + 2, 3), new Color(0, 0, 0, 0.5f));
-            Box(new Rect(w / 2 - 1.5f, h / 2 - cs / 2 - 1, 3, cs + 2), new Color(0, 0, 0, 0.5f));
-            Box(new Rect(w / 2 - cs / 2, h / 2 - 0.5f, cs, 1), cc);
-            Box(new Rect(w / 2 - 0.5f, h / 2 - cs / 2, 1, cs), cc);
+            float k = WineUI.Scale;
 
-            // Interaction prompt under the crosshair.
-            float promptBottom = 0f;
-            if (hasTarget)
+            // Crosshair: a small dot, a little bigger when something is clickable.
+            float cs = (hasTarget ? (prompt.actionable ? 7f : 5f) : 4f) * k;
+            Color cc = hasTarget && prompt.actionable ? WineUI.Cream : new Color(1f, 1f, 1f, 0.8f);
+            Box(new Rect(w / 2 - cs / 2 - 1, h / 2 - cs / 2 - 1, cs + 2, cs + 2), new Color(0, 0, 0, 0.45f));
+            Box(new Rect(w / 2 - cs / 2, h / 2 - cs / 2, cs, cs), cc);
+
+            // Interaction prompt under the crosshair: a small cream card, only while something is aimed at.
+            if (hasTarget && !UiFocus.Modal)
             {
-                float pw = 380f, y = h / 2 + 34f;
                 bool bar = prompt.progress >= 0f;
-                float ph = bar ? 104f : 86f;
-                Box(new Rect(w / 2 - pw / 2, y, pw, ph), Panel);
-                Shadowed(new Rect(w / 2 - pw / 2, y + 4, pw, 26), prompt.title, title, Color.white);
-                string action = prompt.actionable ? $"<color=#FFD98A>[LMB]</color>  {prompt.action}" : $"<color=#FF9A80>{prompt.blockReason}</color>";
-                Shadowed(new Rect(w / 2 - pw / 2, y + 30, pw, 24), action, body, Color.white);
-                Shadowed(new Rect(w / 2 - pw / 2, y + 54, pw, 22), prompt.status, small, new Color(0.9f, 0.88f, 0.82f));
-                if (bar) Bar(new Rect(w / 2 - pw / 2 + 20, y + 80, pw - 40, 14), prompt.progress, new Color(0.62f, 0.15f, 0.3f));
+                bool status = !string.IsNullOrEmpty(prompt.status);
+                string action = prompt.actionable ? $"<color=#{GuiGamma.Hex(WineUI.Wine)}><b>[LMB]</b></color>  {prompt.action}" : prompt.blockReason;
+                float pw = 420f * k, y = h / 2 + 30f * k;
+                float ph = (14f + 26f + 26f + (status ? 22f : 0f) + (bar ? 24f : 0f) + 10f) * k;
+                Rect pr = new Rect(w / 2 - pw / 2, y, pw, ph);
+                WineUI.Shadow(pr);
+                WineUI.Card(pr);
+                float ty = y + 12f * k;
+                WineUI.Text(new Rect(pr.x + 20, ty, pw - 40, 26 * k), prompt.title, WineUI.Ink, WineUI.Font(22), FontStyle.Bold, TextAnchor.MiddleCenter);
+                ty += 26f * k;
+                WineUI.Text(new Rect(pr.x + 20, ty, pw - 40, 26 * k), action, prompt.actionable ? WineUI.Ink : WineUI.Bad, WineUI.Font(19), FontStyle.Normal, TextAnchor.MiddleCenter);
+                ty += 26f * k;
+                if (status) { WineUI.Text(new Rect(pr.x + 20, ty, pw - 40, 22 * k), prompt.status, WineUI.InkSoft, WineUI.Font(16), FontStyle.Normal, TextAnchor.MiddleCenter); ty += 22f * k; }
+                if (bar) WineUI.Bar(new Rect(pr.x + 30, ty + 4 * k, pw - 60, 14 * k), prompt.progress);
 
                 // Upgradeable machine: "Hold [U]  ● ● ○  price", fills while U is held; next line shows what changes.
                 var up = interactor.AimedUpgradeable;
-                promptBottom = up != null ? DrawUpgradeChip(up, w, y + ph + 6) : y + ph;
+                if (up != null) DrawUpgradeChip(up, w, y + ph + 6);
             }
 
-            // Hand slot (bottom-centre).
+            // Hand (bottom-left).
             if (menu == null) menu = GetComponent<Vineyard.Upgrades.UpgradeMenu>();
-            if (bucket != null && (menu == null || !menu.Open)) DrawHandSlot(w, h, promptBottom);
+            if (bucket != null && (menu == null || !menu.Open)) DrawHandSlot(w, h, k);
 
-            // Team money (top-right).
             var bottle = GiantWineBottleController.Instance;
             if (bottle != null)
             {
+                // Team money (top-left, under the connection panel).
                 double m = bottle.Money;
                 if (m != lastMoney) { if (lastMoney >= 0) moneyPulse = 1f; lastMoney = m; }
                 moneyPulse = Mathf.MoveTowards(moneyPulse, 0f, Time.unscaledDeltaTime * 2f);
-                Rect r = new Rect(w - 190, 20, 170, 56);
-                Box(r, Panel);
-                Box(new Rect(r.xMax - 4, r.y, 4, r.height), Gold);
-                Shadowed(new Rect(r.x + 14, r.y + 4, 150, 18), "<b>MONEY</b>", center, new Color(0.85f, 0.82f, 0.75f));
-                Shadowed(new Rect(r.x + 14, r.y + 22, 150, 30),
-                         $"<size={20 + Mathf.RoundToInt(moneyPulse * 5)}><b>{GiantWineBottleController.FormatMoney(m)}</b></size>", center, Gold);
-                Shadowed(new Rect(r.x, r.yMax + 4, r.width, 18), "<color=#FFD98A>[Tab]</color> Upgrades", right, new Color(0.85f, 0.82f, 0.75f));
+                float top = Mathf.Max(20f, Vineyard.UI.ConnectionUI.PanelBottom + 10f);
+                Rect r = new Rect(20, top, 210 * k, 52 * k);
+                WineUI.Shadow(r);
+                WineUI.CoinPill(r, GiantWineBottleController.FormatMoney(m), WineUI.Font(24 + moneyPulse * 5));
+                Shadowed(new Rect(r.x + 8, r.yMax + 4, r.width, 20 * k), "<color=#FFD98A>[Tab]</color> Upgrades", center, new Color(0.95f, 0.93f, 0.88f));
+
+                // The Grand Bottle goal (top-right): bottle icon, litres, a thin burgundy bar.
+                Rect g = new Rect(w - 20 - GoalWidth, 20, GoalWidth, GoalHeight);
+                WineUI.Shadow(g);
+                WineUI.Card(g);
+                Rect icon = new Rect(g.x + 16 * k, g.y + 9 * k, 22 * k, g.height - 18 * k);
+                WineUI.Icon(icon, "IconBottle");
+                float gx = icon.xMax + 12 * k, gw = g.xMax - 18 * k - gx;
+                WineUI.Text(new Rect(gx, g.y + 8 * k, gw, 24 * k), "Grand Bottle", WineUI.Ink, WineUI.Font(19), FontStyle.Bold);
+                WineUI.Text(new Rect(gx, g.y + 8 * k, gw, 24 * k), $"{bottle.Wine:N0} / {bottle.capacity:N0} L", WineUI.Wine, WineUI.Font(18), FontStyle.Bold, TextAnchor.MiddleRight);
+                WineUI.Bar(new Rect(gx, g.y + 38 * k, gw, 14 * k), bottle.Fill, wine: true);
             }
 
             float now = Time.unscaledTime;
@@ -169,14 +361,18 @@ namespace Vineyard.Winery
                 float slide = (1f - Mathf.Clamp01(age / 0.25f)) * -10f;
                 float tw = Mathf.Min(520f, w - 40f), pad = 16f;
                 float textH = hintStyle.CalcHeight(new GUIContent(hints.Text), tw - pad * 2 - 4);
-                Rect r = new Rect(w / 2 - tw / 2, 28f + slide, tw, textH + 40f);
-                Box(r, new Color(Panel.r, Panel.g, Panel.b, Panel.a * a));
-                Box(new Rect(r.x, r.y, 4, r.height), new Color(Gold.r, Gold.g, Gold.b, a));
-                Shadowed(new Rect(r.x + pad + 4, r.y + 8, tw - pad * 2, 16), "TIP", hintLabel, new Color(Gold.r, Gold.g, Gold.b, a));
-                Shadowed(new Rect(r.x + pad + 4, r.y + 26, tw - pad * 2 - 4, textH), hints.Text, hintStyle, new Color(1f, 0.97f, 0.9f, a));
+                textH = WineUI.TextHeight(hints.Text, tw - 90, 16);
+                Rect r = new Rect(w / 2 - tw / 2, 24f + slide, tw, textH + 58f);
+                var oldC = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, a);
+                WineUI.Shadow(r);
+                WineUI.Panel(r);
+                WineUI.Text(new Rect(r.x + 56, r.y + 12, tw - 90, 16), "TIP", WineUI.Wine, 12, FontStyle.Bold, TextAnchor.UpperLeft);
+                WineUI.Text(new Rect(r.x + 56, r.y + 30, tw - 90, textH), hints.Text, WineUI.Ink, 16, FontStyle.Normal, TextAnchor.UpperLeft, true);
                 // Thin timer line so the player knows it will go away by itself.
                 float left = Mathf.Clamp01(1f - age / OnboardingHints.Duration);
-                Box(new Rect(r.x + 4, r.yMax - 2, (r.width - 4) * left, 2), new Color(Gold.r, Gold.g, Gold.b, 0.5f * a));
+                WineUI.Box(new Rect(r.x + 14, r.yMax - 14, (r.width - 28) * left, 2), new Color(WineUI.Wine.r, WineUI.Wine.g, WineUI.Wine.b, 0.45f));
+                GUI.color = oldC;
             }
 
             // Floating texts rising from the station.
@@ -213,44 +409,49 @@ namespace Vineyard.Winery
             string delta = null;
             if (!maxed && up.UpgradeStats != null)
                 foreach (var st in up.UpgradeStats)
-                    if (st.next != null) { delta = $"{st.label}  {st.now}  →  <color=#A8EB80><b>{st.next}</b></color>"; break; }
+                    if (st.next != null) { delta = $"{st.label}  {st.now}  →  <color=#4E7A1E><b>{st.next}</b></color>"; break; }
 
-            float cw = 260f, ch = delta != null ? 52f : 30f;
+            float cw = 280f, ch = delta != null ? 62f : 42f;
             float shake = Mathf.Sin(now * 70f) * 6f * denied;
             Rect ur = new Rect(w / 2 - cw / 2 + shake, top, cw, ch);
-            Box(ur, Panel);
-            if (hold > 0f) Box(new Rect(ur.x, ur.y, ur.width * hold, ur.height), new Color(Gold.r, Gold.g, Gold.b, 0.28f));
-            if (bought > 0f) Box(ur, new Color(Gold.r, Gold.g, Gold.b, 0.35f * bought));
+            WineUI.Card(ur);
+            if (hold > 0f) WineUI.Box(new Rect(ur.x + 8, ur.y + 8, (ur.width - 16) * hold, ur.height - 16), new Color(WineUI.Leaf.r, WineUI.Leaf.g, WineUI.Leaf.b, 0.25f));
+            if (bought > 0f) WineUI.Box(new Rect(ur.x + 8, ur.y + 8, ur.width - 16, ur.height - 16), new Color(WineUI.Leaf.r, WineUI.Leaf.g, WineUI.Leaf.b, 0.3f * bought));
 
-            Rect row = new Rect(ur.x, ur.y, ur.width, 30f);
-            string key = maxed ? "" : afford ? "Hold <color=#FFD98A>[U]</color>" : "<color=#FFD98A>[U]</color>";
-            Shadowed(new Rect(row.x + 10, row.y, 100, row.height), key, center, Color.white);
-            float dot = 11f, gap = 7f, dx = row.x + 104;
+            Rect row = new Rect(ur.x + 6, ur.y + 6, ur.width - 12, 30f);
+            string key = maxed ? "" : afford ? "Hold <b>[U]</b>" : "<b>[U]</b>";
+            WineUI.Text(new Rect(row.x + 14, row.y, 100, row.height), key, WineUI.Ink, 15);
+            float dot = 11f, gap = 7f, dx = row.x + 112;
             for (int d = 0; d < max; d++)
             {
                 Rect dr = new Rect(dx + d * (dot + gap), row.y + row.height / 2 - dot / 2, dot, dot);
-                Box(dr, new Color(0f, 0f, 0f, 0.5f));
-                if (d < lvl) Box(new Rect(dr.x + 2, dr.y + 2, dr.width - 4, dr.height - 4), Gold);
+                WineUI.Box(dr, new Color(0.36f, 0.22f, 0.1f, 0.45f));
+                if (d < lvl) WineUI.Box(new Rect(dr.x + 2, dr.y + 2, dr.width - 4, dr.height - 4), WineUI.Leaf);
             }
             string price = maxed ? "<b>MAX</b>" : $"<b>{GiantWineBottleController.FormatMoney(up.NextUpgradeCost)}</b>";
-            Color priceColor = maxed ? new Color(0.75f, 1f, 0.6f) : afford ? Gold : new Color(1f, 0.55f, 0.45f);
-            Shadowed(new Rect(row.x, row.y, row.width - 12, row.height), price, right, priceColor);
+            Color priceColor = maxed ? WineUI.Leaf : afford ? WineUI.Ink : WineUI.Bad;
+            WineUI.Text(new Rect(row.x, row.y, row.width - 14, row.height), price, priceColor, 14, FontStyle.Normal, TextAnchor.MiddleRight);
             if (delta != null)
-                Shadowed(new Rect(ur.x + 10, ur.y + 28, ur.width - 20, 20), delta, small, new Color(0.9f, 0.88f, 0.82f));
+                WineUI.Text(new Rect(ur.x + 10, ur.y + 34, ur.width - 20, 20), delta, WineUI.InkSoft, 13, FontStyle.Normal, TextAnchor.MiddleCenter);
             return ur.yMax;
         }
 
         // ------------------------------------------------------------------ hand slot
 
-        void DrawHandSlot(float w, float h, float promptBottom)
+        /// <summary>Top-right goal card size; the meters below it (drunk, fish) line up with it.</summary>
+        public static float GoalWidth => 300f * WineUI.Scale;
+        public static float GoalHeight => 64f * WineUI.Scale;
+        /// <summary>Where the top-right column continues under the goal card.</summary>
+        public static float RightColumnTop => 20f + GoalHeight + 10f;
+
+        void DrawHandSlot(float w, float h, float k)
         {
-            var light = new Color(0.85f, 0.82f, 0.75f);
             bool hammer = builder != null && builder.HasHammer;
 
             // Build mode owns the bottom-centre (block carousel): only the way out is shown.
             if (hammer && builder.BuildMode)
             {
-                Shadowed(new Rect(w / 2 - 150, h - 30, 300, 22), "<color=#FFD98A>[B]</color> Exit build mode", small, light);
+                Shadowed(new Rect(w / 2 - 150, h - 30, 300, 22), "<color=#FFD98A>[B]</color> Exit build mode", small, new Color(0.92f, 0.9f, 0.84f));
                 return;
             }
 
@@ -261,70 +462,60 @@ namespace Vineyard.Winery
             bool hasBucket = !hammer && !rodHeld && bucket.HasBucket;
             bool empty = !hammer && !rodHeld && !hasBucket;
 
-            // The slot: centred on the screen, info to its right. On short screens where the prompt reaches
-            // down to it, it moves to the bottom-left corner instead of covering the prompt.
-            float s = 76f + bucketPulse * 6f;
-            float slotX = promptBottom > h - 24 - 76 - 8 ? 20 + 38 : w / 2;
-            Rect slot = new Rect(slotX - s / 2, h - 24 - 76 + (76 - s) / 2, s, s);
-            Box(new Rect(slot.x, slot.y + 3, slot.width, slot.height), new Color(0f, 0f, 0f, 0.35f));   // shadow
-            Box(slot, new Color(0.06f, 0.045f, 0.035f, 0.72f));
-            Color edge = empty ? new Color(1f, 1f, 1f, 0.18f) : rodHeld ? Gold : hasBucket ? Color.Lerp(Gold, ColorOf(t), t == ResourceType.Empty ? 0f : 0.6f) : Gold;
-            Frame(slot, 2f, edge);
-            Rect inner = new Rect(slot.x + 8, slot.y + 8, slot.width - 16, slot.height - 16);
-
-            if (hammer)
-            {
-                if (hammerIcon != null) GUI.DrawTexture(inner, Vineyard.UI.GuiGamma.Tex(hammerIcon), ScaleMode.ScaleToFit, true);
-                else DrawHammerGlyph(inner);
-            }
-            else if (rodHeld)
-            {
-                if (rodIcon != null) GUI.DrawTexture(inner, Vineyard.UI.GuiGamma.Tex(rodIcon), ScaleMode.ScaleToFit, true);
-                else DrawRodGlyph(inner);
-            }
-            else if (hasBucket)
-            {
-                if (bucketIcon != null)
-                {
-                    GUI.DrawTexture(inner, Vineyard.UI.GuiGamma.Tex(bucketIcon), ScaleMode.ScaleToFit, true);
-                    if (bucket.Amount > 0) Box(new Rect(inner.x, inner.yMax - 4, inner.width * bucket.Fill, 4), ColorOf(t));
-                }
-                else DrawBucketGlyph(inner, bucket.Fill, ColorOf(t));
-            }
-
-            // Info: what's in hand, amount, the keys that act on it.
-            float ix = slotX + 38 + 14, iw = 240;
-            float iy = h - 24 - 76;
             string name, detail = null, keys = null;
-            Color nameColor = Color.white;
+            Color nameColor = WineUI.Ink;
             if (hammer)
             {
-                name = "Hammer"; nameColor = Gold;
-                keys = "<color=#FFD98A>[B]</color> Build    <color=#FFD98A>[Q]</color> Put down";
+                name = "Hammer";
+                keys = "<b>[B]</b> Build    <b>[Q]</b> Put down";
             }
             else if (rodHeld)
             {
-                name = "Fishing Rod"; nameColor = Gold;
+                name = "Fishing Rod";
                 detail = "Click the stream to fish";
-                keys = "<color=#FFD98A>[Q]</color> Put down";
+                keys = "<b>[Q]</b> Put down";
             }
             else if (hasBucket)
             {
                 name = t == ResourceType.Empty ? "Empty bucket" : t.Label();
-                nameColor = t == ResourceType.Empty ? light : ColorOf(t);
-                detail = $"{bucket.Amount} / {bucket.Capacity}{(t.IsLiquid() ? " L" : "")}";
+                nameColor = t == ResourceType.Wine ? WineUI.Wine : WineUI.Ink;
                 if (!bucket.IsPouring)
-                    keys = (t == ResourceType.Wine && bucket.Amount > 0 ? "<color=#FFD98A>[F]</color> Drink    " : "")
-                         + (bucket.Amount > 0 ? "<color=#FFD98A>[G]</color> Empty    " : "") + "<color=#FFD98A>[Q]</color> Put down";
+                    keys = (t == ResourceType.Wine && bucket.Amount > 0 ? "<b>[F]</b> Drink    " : "")
+                         + (bucket.Amount > 0 ? "<b>[G]</b> Empty    " : "") + "<b>[Q]</b> Put down";
             }
             else
             {
-                name = "Empty hand"; nameColor = new Color(0.8f, 0.8f, 0.8f);
-                detail = "Click a bucket, hammer or rod to pick it up";
+                name = "Empty hand"; nameColor = WineUI.InkSoft;
+                detail = "Click a bucket, hammer or rod";
             }
-            Shadowed(new Rect(ix, iy + 4, iw, 24), $"<size={18 + Mathf.RoundToInt(bucketPulse * 3)}><b>{name}</b></size>", center, nameColor);
-            if (detail != null) Shadowed(new Rect(ix, iy + 28, iw + 60, 20), detail, center, hasBucket ? Color.white : light);
-            if (keys != null) Shadowed(new Rect(ix, iy + 52, iw + 60, 20), keys, center, light);
+
+            // Compact card: icon on the left; name (+ amount) and a fill bar or a hint; the keys underneath.
+            float cw = 330f * k, ch = (keys != null ? 92f : 70f) * k;
+            Rect card = new Rect(20, h - 20 - ch, cw, ch);
+            WineUI.Shadow(card);
+            WineUI.Card(card);
+            float s = 52f * k * (1f + bucketPulse * 0.08f);
+            Rect icon = new Rect(card.x + 14 * k + (52f * k - s) / 2, card.y + (Mathf.Min(ch, 70f * k) - s) / 2, s, s);
+            if (hammer) { if (hammerIcon != null) GUI.DrawTexture(icon, GuiGamma.Tex(hammerIcon), ScaleMode.ScaleToFit, true); else DrawHammerGlyph(icon); }
+            else if (rodHeld) { if (rodIcon != null) GUI.DrawTexture(icon, GuiGamma.Tex(rodIcon), ScaleMode.ScaleToFit, true); else DrawRodGlyph(icon); }
+            else if (hasBucket)
+            {
+                if (bucketIcon != null) GUI.DrawTexture(icon, GuiGamma.Tex(bucketIcon), ScaleMode.ScaleToFit, true);
+                else WineUI.Icon(icon, "IconBucket");
+            }
+            else WineUI.Icon(icon, "IconBucket", 0.25f);
+
+            float ix = card.x + 14 * k + 52f * k + 14 * k, iw = card.xMax - 16 * k - ix;
+            float iy = card.y + 10 * k;
+            WineUI.Text(new Rect(ix, iy, iw, 24 * k), name, nameColor, WineUI.Font(21 + bucketPulse * 3), FontStyle.Bold);
+            if (hasBucket)
+            {
+                string amount = $"{bucket.Amount} / {bucket.Capacity}{(t.IsLiquid() ? " L" : "")}";
+                WineUI.Text(new Rect(ix, iy, iw, 24 * k), amount, WineUI.Ink, WineUI.Font(18), FontStyle.Bold, TextAnchor.MiddleRight);
+                WineUI.Bar(new Rect(ix, iy + 30 * k, iw, 13 * k), bucket.Fill, wine: t == ResourceType.Wine);
+            }
+            else if (detail != null) WineUI.Text(new Rect(ix, iy + 26 * k, iw, 22 * k), detail, WineUI.InkSoft, WineUI.Font(16));
+            if (keys != null) WineUI.Text(new Rect(card.x + 16 * k, card.yMax - 30 * k, card.width - 32 * k, 22 * k), keys, WineUI.InkSoft, WineUI.Font(16), FontStyle.Normal, TextAnchor.MiddleLeft);
         }
 
         void Frame(Rect r, float t, Color c)

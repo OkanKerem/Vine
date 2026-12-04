@@ -121,13 +121,15 @@ namespace Vineyard.Dining
             sit = Mathf.MoveTowards(sit, IsSeated ? 1f : 0f, Time.deltaTime * 3.5f);
             float k = Mathf.SmoothStep(0f, 1f, sit);
             if (isLocalPlayer && player && player.cameraRoot) player.cameraRoot.localPosition = camRest - Vector3.up * sitDrop * k;
+            var ui = Vineyard.UI.GameUI.Instance;
+            if (isLocalPlayer && ui != null && ui.seatHint) Vineyard.UI.GameUI.Show(ui.seatHint.gameObject, IsSeated && !Vineyard.UI.UiFocus.Modal);
             for (int i = 0; i < body.Length; i++)
                 if (body[i]) body[i].localPosition = bodyRest[i] - Vector3.up * sitDrop * k;
         }
 
         void OnGUI()
         {
-            if (!isLocalPlayer || !IsSeated || Vineyard.UI.UiFocus.Modal) return;
+            if (!isLocalPlayer || !IsSeated || Vineyard.UI.UiFocus.Modal || Vineyard.UI.GameUI.Instance != null) return;
             hintStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleCenter, richText = true };
             var r = new Rect(0, Mathf.Round(Screen.height * 0.5f + 150f), Screen.width, 22);
             var old = GUI.color;

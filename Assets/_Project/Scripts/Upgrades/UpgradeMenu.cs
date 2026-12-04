@@ -61,12 +61,13 @@ namespace Vineyard.Upgrades
         static readonly Color WindowBg = new Color(0.11f, 0.09f, 0.075f, 0.97f);
         static readonly Color CardBg = new Color(0.16f, 0.125f, 0.095f, 1f);
         static readonly Color CardHover = new Color(0.2f, 0.155f, 0.115f, 1f);
-        static readonly Color Line = new Color(1f, 0.86f, 0.55f, 0.16f);
-        static readonly Color Gold = new Color(1f, 0.86f, 0.55f);
-        static readonly Color Text = new Color(0.93f, 0.9f, 0.84f);
-        static readonly Color Muted = new Color(0.72f, 0.68f, 0.6f);
-        static readonly Color Good = new Color(0.62f, 0.92f, 0.5f);
-        static readonly Color Bad = new Color(1f, 0.5f, 0.42f);
+        // Ink on the parchment of the vineyard UI kit (WineUI).
+        static readonly Color Line = new Color(WineUI.Beige.r, WineUI.Beige.g, WineUI.Beige.b, 0.9f);
+        static readonly Color Gold = WineUI.Wine;
+        static readonly Color Text = WineUI.Ink;
+        static readonly Color Muted = WineUI.InkSoft;
+        static readonly Color Good = WineUI.LeafDark;
+        static readonly Color Bad = WineUI.Bad;
 
         void Awake()
         {
@@ -119,6 +120,7 @@ namespace Vineyard.Upgrades
                 return;
             }
 
+            if (UiFocus.Frozen) { HoldProgress = 0f; return; }   // fishing: no panel, no machine upgrades
             if (locked && kb != null && kb.tabKey.wasPressedThisFrame) { SetOpen(true); return; }
             UpdateMachineHold(kb, locked);
         }
@@ -295,9 +297,99 @@ namespace Vineyard.Upgrades
 
         static string Hex(Color c) => GuiGamma.Hex(c);
 
+        // ------------------------------------------------------------------ scene UI (GameUI canvas)
+
+        void LateUpdate()
+        {
+            var ui = GameUI.Instance;
+            if (ui == null || ui.upgrades == null || ui.upgrades.root == null || interactor == null || !interactor.isLocalPlayer) return;
+            var u = ui.upgrades;
+            GameUI.Show(u.root, Open);
+            if (!Open) return;
+            openAnim = Mathf.MoveTowards(openAnim, 1f, Time.unscaledDeltaTime * 7f);
+            float a = 1f - Mathf.Pow(1f - openAnim, 3f);
+            if (u.group) u.group.alpha = a;
+            GameUI.OnClickOnce(u.close, () => SetOpen(false));
+
+            var bank = GiantWineBottleController.Instance;
+            GameUI.Set(u.money, bank != null ? GiantWineBottleController.FormatMoney(bank.Money) : "0");
+
+            BuildRows();
+            var cards = ui.Cards(rows.Count);
+            int hovered = -1;
+            for (int i = 0; i < rows.Count && i < cards.Count; i++)
+            {
+                var r = rows[i];
+                var c = cards[i];
+                int index = i;
+                GameUI.OnClickOnce(c.buy?.button, () => TryBuy(index));
+                if (c.buy?.button != null && IsHovered(c.root)) hovered = i;
+                bool max = r.level >= r.maxLevel;
+                bool afford = max || CanAfford(r.cost);
+                GameUI.Set(c.key, (i + 1).ToString());
+                if (c.icon)
+                {
+                    c.icon.sprite = r.icon != null ? IconSprite(r.icon) : null;
+                    GameUI.Show(c.icon.gameObject, r.icon != null);
+                }
+                GameUI.Set(c.letter, r.icon == null && !string.IsNullOrEmpty(r.title) ? r.title.Substring(0, 1).ToUpperInvariant() : null);
+                GameUI.Set(c.title, r.title);
+                for (int d = 0; d < c.pips.Length; d++)
+                {
+                    if (!c.pips[d]) continue;
+                    GameUI.Show(c.pips[d].gameObject, d < r.maxLevel);
+                    c.pips[d].color = d < r.level ? Good : new Color(0.36f, 0.22f, 0.1f, 0.2f);
+                }
+                var sb = new System.Text.StringBuilder();
+                foreach (var st in r.stats)
+                {
+                    if (sb.Length > 0) sb.Append('\n');
+                    sb.Append(st.label).Append("   ").Append(st.now);
+                    if (st.next != null) sb.Append("  →  <color=#").Append(GameUI.Hex(Good)).Append("><b>").Append(st.next).Append("</b></color>");
+                }
+                GameUI.Set(c.stats, sb.ToString());
+                GameUI.Set(c.warning, !max && !afford ? "Not enough money" : null);
+                string label = max ? "MAX" : $"Upgrade   {GiantWineBottleController.FormatMoney(r.cost)}";
+                ui.Style(c.buy, max ? GameUI.Kind.Green : GameUI.Kind.Red, !max && afford, label);
+                if (max && c.buy?.image) { c.buy.image.sprite = ui.buttonGreen; c.buy.label.color = WineUI.Cream; }
+                float flash = i == flashCard ? Mathf.Clamp01(1f - (Time.unscaledTime - flashAt) / 0.6f) : 0f;
+                if (c.flash) c.flash.color = new Color(WineUI.Leaf.r, WineUI.Leaf.g, WineUI.Leaf.b, 0.3f * flash);
+            }
+
+            // Footer: purchase result, else the hovered card's description, else what the team pays with.
+            float mAge = Time.unscaledTime - messageTime;
+            string footText; Color footColor;
+            if (message != null && mAge < 3f) { footText = message; footColor = messageOk ? Good : Bad; }
+            else if (hovered >= 0 && rows[hovered].level < rows[hovered].maxLevel && !CanAfford(rows[hovered].cost))
+            {
+                footText = $"Need {GiantWineBottleController.FormatMoney(rows[hovered].cost - (bank != null ? bank.Money : 0))} more team money for {rows[hovered].title}.";
+                footColor = Bad;
+            }
+            else if (hovered >= 0) { footText = rows[hovered].description; footColor = Text; }
+            else { footText = "Paid from the team money. Every player gets them."; footColor = Muted; }
+            GameUI.Set(u.footer, footText, footColor);
+        }
+
+        static bool IsHovered(GameObject go)
+        {
+            var m = Mouse.current;
+            if (go == null || m == null) return false;
+            var rt = go.transform as RectTransform;
+            return rt != null && RectTransformUtility.RectangleContainsScreenPoint(rt, m.position.ReadValue(), null);
+        }
+
+        static readonly Dictionary<Texture2D, Sprite> iconSprites = new Dictionary<Texture2D, Sprite>();
+        static Sprite IconSprite(Texture2D t)
+        {
+            if (iconSprites.TryGetValue(t, out var s) && s) return s;
+            s = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f);
+            iconSprites[t] = s;
+            return s;
+        }
+
         void OnGUI()
         {
-            if (!Open || interactor == null || !interactor.isLocalPlayer) return;
+            if (!Open || interactor == null || !interactor.isLocalPlayer || GameUI.Instance != null) return;
             float ui = Mathf.Clamp(Screen.height / 1080f, 0.75f, 1.6f);
             Styles(ui);
             if (Event.current.type == EventType.Layout) BuildRows();
@@ -315,38 +407,39 @@ namespace Vineyard.Upgrades
             float cardW = 228f * ui, cardH = 300f * ui;
             float winW = Mathf.Min(n * cardW + (n - 1) * gap + pad * 2, w - 40f);
             cardW = (winW - pad * 2 - (n - 1) * gap) / n;
-            float winH = headerH + pad + cardH + pad * 0.6f + footerH;
+            float winH = 6f * ui + headerH + pad + cardH + pad * 0.6f + footerH + 14f;
             Rect win = new Rect((w - winW) / 2f, (h - winH) / 2f + (1f - a) * 16f * ui, winW, winH);
 
-            Box(new Rect(win.x, win.y + 6f * ui, win.width, win.height), new Color(0f, 0f, 0f, 0.35f));   // drop shadow
-            Box(win, WindowBg);
+            WineUI.Shadow(win, a);
+            WineUI.PanelBig(win);
 
             // Header: title, team money, close.
-            Label(new Rect(win.x + pad, win.y, win.width * 0.6f, headerH), "Team Upgrades", sTitle, Text);
+            Label(new Rect(win.x + 104f, win.y + 6f * ui, win.width * 0.6f, headerH), "Team Upgrades", sTitle, Text);
             float closeS = 34f * ui;
             var bank = GiantWineBottleController.Instance;
-            Label(new Rect(win.x, win.y, win.width - pad - closeS - 14f * ui, headerH),
-                  bank != null ? GiantWineBottleController.FormatMoney(bank.Money) : "", sMoney, Gold);
-            if (GUI.Button(new Rect(win.xMax - pad - closeS, win.y + (headerH - closeS) / 2f, closeS, closeS), "X", sClose))
+            float pillW = 170f * ui, pillH = 44f;
+            WineUI.CoinPill(new Rect(win.xMax - pad - closeS - 14f * ui - pillW, win.y + 6f * ui + (headerH - pillH) / 2f, pillW, pillH),
+                            bank != null ? GiantWineBottleController.FormatMoney(bank.Money) : "0", Mathf.RoundToInt(20 * ui));
+            if (WineUI.Close(new Rect(win.xMax - pad - closeS, win.y + 6f * ui + (headerH - closeS) / 2f, closeS, closeS)))
             {
                 GUI.color = oldColor;
                 SetOpen(false);
                 return;
             }
-            Box(new Rect(win.x + pad, win.y + headerH - 1f, win.width - pad * 2, 1f), Line);
+            Box(new Rect(win.x + pad, win.y + 6f * ui + headerH - 1f, win.width - pad * 2, 1f), Line);
 
             // Cards.
             int hovered = -1;
             Vector2 mouse = Event.current.mousePosition;
             for (int i = 0; i < rows.Count; i++)
             {
-                Rect card = new Rect(win.x + pad + i * (cardW + gap), win.y + headerH + pad, cardW, cardH);
+                Rect card = new Rect(win.x + pad + i * (cardW + gap), win.y + 6f * ui + headerH + pad, cardW, cardH);
                 if (card.Contains(mouse)) hovered = i;
                 DrawCard(i, rows[i], card, ui, hovered == i);
             }
 
             // Footer: purchase result, else the hovered card's description, else what the team pays with.
-            Rect foot = new Rect(win.x + pad, win.yMax - footerH, win.width - pad * 2, footerH);
+            Rect foot = new Rect(win.x + pad + 8f, win.yMax - footerH - 14f, win.width - pad * 2 - 70f, footerH);
             float mAge = Time.unscaledTime - messageTime;
             string footText; Color footColor;
             if (message != null && mAge < 3f) { footText = message; footColor = messageOk ? Good : Bad; }
@@ -377,14 +470,14 @@ namespace Vineyard.Upgrades
             bool afford = max || CanAfford(r.cost);
             float pad = 14f * ui;
 
-            Box(rect, hover ? CardHover : CardBg);
             float flash = index == flashCard ? Mathf.Clamp01(1f - (Time.unscaledTime - flashAt) / 0.6f) : 0f;
-            Frame(rect, 1f, Color.Lerp(hover ? new Color(1f, 0.86f, 0.55f, 0.35f) : Line, Gold, flash));
+            WineUI.Sliced(rect, "BtnCream", hover ? new Color(1.06f, 1.04f, 1f, 1f) : Color.white);
+            if (flash > 0f) Box(new Rect(rect.x + 6, rect.y + 6, rect.width - 12, rect.height - 12), new Color(0.33f, 0.47f, 0.14f, 0.3f * flash));
 
             // Key hint (top-left).
-            Rect key = new Rect(rect.x + 10f * ui, rect.y + 10f * ui, 22f * ui, 22f * ui);
-            Frame(key, 1f, new Color(1f, 0.86f, 0.55f, 0.4f));
-            Label(key, (index + 1).ToString(), sKey, Gold);
+            Rect key = new Rect(rect.x + 12f * ui, rect.y + 12f * ui, 22f * ui, 22f * ui);
+            Box(key, new Color(0.36f, 0.22f, 0.1f, 0.85f));
+            Label(key, (index + 1).ToString(), sKey, WineUI.Cream);
 
             // Icon (or the first letter until one is assigned).
             float iconS = 92f * ui;
@@ -399,7 +492,7 @@ namespace Vineyard.Upgrades
             float pip = 22f * ui, pipH = 6f * ui, pipGap = 5f * ui;
             float pipsW = r.maxLevel * pip + (r.maxLevel - 1) * pipGap;
             for (int d = 0; d < r.maxLevel; d++)
-                Box(new Rect(rect.center.x - pipsW / 2f + d * (pip + pipGap), y, pip, pipH), d < r.level ? Gold : new Color(1f, 1f, 1f, 0.12f));
+                Box(new Rect(rect.center.x - pipsW / 2f + d * (pip + pipGap), y, pip, pipH), d < r.level ? Good : new Color(0.36f, 0.22f, 0.1f, 0.2f));
             y += pipH + 14f * ui;
 
             // Current → next values.
@@ -416,20 +509,15 @@ namespace Vineyard.Upgrades
             // Buy button: price, max, or how much is missing.
             float btnH = 42f * ui;
             Rect btn = new Rect(rect.x + pad, rect.yMax - pad - btnH, rect.width - pad * 2, btnH);
-            if (max)
-            {
-                Box(btn, new Color(1f, 1f, 1f, 0.04f));
-                Label(btn, "Max level", sButtonLabel, Good);
-            }
+            int fs = Mathf.RoundToInt(16 * ui);
+            if (max) { WineUI.Box(new Rect(btn.x, btn.y, btn.width, btn.height), new Color(WineUI.Leaf.r, WineUI.Leaf.g, WineUI.Leaf.b, 0.15f)); Label(btn, "MAX", sButtonLabel, Good); }
+            // Can't afford: disabled with the price; "Not enough money" (and how much is missing) under it / in the footer.
             else if (!afford)
             {
-                // Same label as the buyable button, greyed out, with the price in red. How much is missing shows
-                // in the footer on hover, so the button never repeats the same number twice.
-                Box(btn, new Color(1f, 1f, 1f, 0.04f));
-                Frame(btn, 1f, new Color(1f, 1f, 1f, 0.08f));
-                Label(btn, $"Upgrade   <color=#{Hex(Bad)}>{GiantWineBottleController.FormatMoney(r.cost)}</color>", sButtonLabel, Muted);
+                WineUI.Button(btn, $"Upgrade   {GiantWineBottleController.FormatMoney(r.cost)}", WineUI.Btn.Grey, false, null, null, fs);
+                Label(new Rect(btn.x, btn.y - 22f * ui, btn.width, 20f * ui), "Not enough money", sStatLabel, Bad);
             }
-            else if (GUI.Button(btn, $"Upgrade   {GiantWineBottleController.FormatMoney(r.cost)}", sButton))
+            else if (WineUI.Button(btn, $"Upgrade   {GiantWineBottleController.FormatMoney(r.cost)}", WineUI.Btn.Red, true, null, null, fs))
                 TryBuy(index);
         }
     }

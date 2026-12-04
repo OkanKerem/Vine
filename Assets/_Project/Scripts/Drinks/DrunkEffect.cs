@@ -89,6 +89,7 @@ namespace Vineyard.Drinks
         void LateUpdate()
         {
             if (drunk == null || player == null || !player.isLocalPlayer) return;
+            PushUI();
             float dt = Time.deltaTime, t = Time.time;
             float target = drunk.Level;
             // Kicks in quickly after a drink, wears off slowly.
@@ -145,9 +146,33 @@ namespace Vineyard.Drinks
             GUI.color = old;
         }
 
+        /// <summary>The scene UI (GameUI canvas): meter in the right column, toast in the upper third.</summary>
+        void PushUI()
+        {
+            var ui = Vineyard.UI.GameUI.Instance;
+            if (ui == null) return;
+            float level = drunk.Level;
+            bool meter = level > 0.001f || shown > 0.01f;
+            Vineyard.UI.GameUI.Show(ui.drunk.root, meter);
+            if (meter)
+            {
+                Vineyard.UI.GameUI.Set(ui.drunk.value, PlayerDrunk.LevelName(level));
+                ui.drunk.bar.Set(level);
+            }
+            float age = Time.unscaledTime - toastAt;
+            bool on = toast != null && age < 2.8f;
+            Vineyard.UI.GameUI.Show(ui.drinkToast.root.gameObject, on);
+            if (on)
+            {
+                ui.drinkToast.root.alpha = Mathf.Clamp01(age / 0.15f) * Mathf.Clamp01((2.8f - age) / 0.5f);
+                Vineyard.UI.GameUI.Set(ui.drinkToast.title, toast);
+                Vineyard.UI.GameUI.Set(ui.drinkToast.sub, toastSub);
+            }
+        }
+
         void OnGUI()
         {
-            if (drunk == null || player == null || !player.isLocalPlayer) return;
+            if (drunk == null || player == null || !player.isLocalPlayer || Vineyard.UI.GameUI.Instance != null) return;
             if (left == null)
             {
                 left = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleLeft, richText = true };
@@ -160,14 +185,13 @@ namespace Vineyard.Drinks
             float level = drunk.Level;
             if (level > 0.001f || shown > 0.01f)
             {
-                Rect r = new Rect(w - 190, 106, 170, 44);
-                Box(r, Panel);
-                Box(new Rect(r.xMax - 4, r.y, 4, r.height), new Color(0.95f, 0.55f, 0.7f));
-                Shadowed(new Rect(r.x + 14, r.y + 3, 150, 18), $"<b>{PlayerDrunk.LevelName(level).ToUpperInvariant()}</b>", left, Light);
-                Rect bar = new Rect(r.x + 14, r.y + 25, 142, 10);
-                Box(bar, new Color(0f, 0f, 0f, 0.5f));
-                Color fill = Color.Lerp(new Color(0.95f, 0.85f, 0.55f), new Color(0.9f, 0.3f, 0.45f), level);
-                Box(new Rect(bar.x + 1, bar.y + 1, (bar.width - 2) * level, bar.height - 2), fill);
+                float k = Vineyard.UI.WineUI.Scale, cw = Vineyard.Winery.WineryHUD.GoalWidth;
+                Rect r = new Rect(w - 20 - cw, Vineyard.Winery.WineryHUD.RightColumnTop, cw, 58 * k);
+                Vineyard.UI.WineUI.Shadow(r);
+                Vineyard.UI.WineUI.Card(r);
+                Vineyard.UI.WineUI.Text(new Rect(r.x + 18, r.y + 7 * k, r.width - 36, 22 * k), "Drunkenness", Vineyard.UI.WineUI.Ink, Vineyard.UI.WineUI.Font(18), FontStyle.Bold);
+                Vineyard.UI.WineUI.Text(new Rect(r.x + 18, r.y + 7 * k, r.width - 36, 22 * k), PlayerDrunk.LevelName(level), Vineyard.UI.WineUI.Wine, Vineyard.UI.WineUI.Font(17), FontStyle.Bold, TextAnchor.MiddleRight);
+                Vineyard.UI.WineUI.Bar(new Rect(r.x + 18, r.y + 34 * k, r.width - 36, 13 * k), level, wine: true);
                 HudHeight = r.height + 8f;
             }
             else HudHeight = 0f;

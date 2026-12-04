@@ -1,0 +1,569 @@
+fileFormatVersion: 2
+guid: a47d6d99f03c00f4d99e1d029964a947
+TextureImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 0
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_0"
+      rect:
+        serializedVersion: 2
+        x: 36
+        y: 679
+        width: 915
+        height: 402
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: be6bf86fc800468478a028c5282e98da
+      internalID: -1967404030
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_1"
+      rect:
+        serializedVersion: 2
+        x: 968
+        y: 697
+        width: 450
+        height: 361
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: b442a94a35c6b1149ad070278700c155
+      internalID: 645102585
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_2"
+      rect:
+        serializedVersion: 2
+        x: 46
+        y: 446
+        width: 919
+        height: 222
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5c1e7778febfbe040b857106112adbe4
+      internalID: -470051841
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_3"
+      rect:
+        serializedVersion: 2
+        x: 998
+        y: 579
+        width: 399
+        height: 104
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 8a65ebc143de84a49874340059fc648c
+      internalID: 2066774868
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_4"
+      rect:
+        serializedVersion: 2
+        x: 993
+        y: 437
+        width: 276
+        height: 131
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 2, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: e586523b9f6749a4fbc2eaa311bf37e7
+      internalID: -1367531123
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_5"
+      rect:
+        serializedVersion: 2
+        x: 1291
+        y: 438
+        width: 122
+        height: 120
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: bfcac892e9dea8444ae0d89dc9d1bec3
+      internalID: 1033965929
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_6"
+      rect:
+        serializedVersion: 2
+        x: 41
+        y: 326
+        width: 329
+        height: 98
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 73cfd24dc86920d449dc5fbba571c05f
+      internalID: 870888985
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_7"
+      rect:
+        serializedVersion: 2
+        x: 386
+        y: 324
+        width: 328
+        height: 100
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: e729108cb5139de4ea36e5286b89eb6d
+      internalID: 825422589
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_8"
+      rect:
+        serializedVersion: 2
+        x: 709
+        y: 207
+        width: 657
+        height: 216
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9974ea4217ab30d4598bb8d94b4ad937
+      internalID: -630300343
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_9"
+      rect:
+        serializedVersion: 2
+        x: 64
+        y: 209
+        width: 580
+        height: 101
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 6e0630cf8b38c4e4ea6578026aff22d5
+      internalID: 1489600598
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_10"
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 207
+        height: 183
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: fdd388d4e6cc58a408c4d01fa0171634
+      internalID: 648591695
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_11"
+      rect:
+        serializedVersion: 2
+        x: 242
+        y: 13
+        width: 152
+        height: 168
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: fbeef2787fc0de04eaa0944c4751aae4
+      internalID: 1796421606
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_12"
+      rect:
+        serializedVersion: 2
+        x: 449
+        y: 0
+        width: 81
+        height: 199
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 85f6832da5ff3634ca18b5cb79ccb7c3
+      internalID: -1907651703
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_13"
+      rect:
+        serializedVersion: 2
+        x: 578
+        y: 10
+        width: 181
+        height: 167
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 0828832dbe9a245458be1ac3ac5baa13
+      internalID: 1691522216
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_14"
+      rect:
+        serializedVersion: 2
+        x: 791
+        y: 16
+        width: 142
+        height: 139
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 719acdc2f4fef2f41b9d2743c9bfa51f
+      internalID: 2013999613
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_15"
+      rect:
+        serializedVersion: 2
+        x: 964
+        y: 44
+        width: 95
+        height: 100
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 77e55505ecfeda24d8326e2a7d31e5bf
+      internalID: 1685969867
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_16"
+      rect:
+        serializedVersion: 2
+        x: 1079
+        y: 34
+        width: 112
+        height: 112
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 24032a2d3d9be634892f9bbd96dadff9
+      internalID: -1331061280
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_17"
+      rect:
+        serializedVersion: 2
+        x: 1204
+        y: 48
+        width: 101
+        height: 98
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 08854531637f10f4787fa8f9d6d4c5fd
+      internalID: 495041416
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_18"
+      rect:
+        serializedVersion: 2
+        x: 1320
+        y: 51
+        width: 102
+        height: 85
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 71522c0773f00404199db9aa2ec10557
+      internalID: 1524554299
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: a863546fd82f9f6439dd106c0a4491d0
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries:
+      - key: SpriteEditor.SliceSettings
+        value: '{"sliceOnImport":false,"gridCellCount":{"x":1.0,"y":1.0},"gridSpriteSize":{"x":64.0,"y":64.0},"gridSpriteOffset":{"x":0.0,"y":0.0},"gridSpritePadding":{"x":0.0,"y":0.0},"pivot":{"x":0.5,"y":0.5},"pivotPixels":{"x":0.0,"y":0.0},"autoSlicingMethod":0,"spriteAlignment":0,"pivotUnitMode":0,"slicingType":0,"keepEmptyRects":false,"isAlternate":false}'
+    nameFileIdTable:
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_0": -1967404030
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_1": 645102585
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_10": 648591695
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_11": 1796421606
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_12": -1907651703
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_13": 1691522216
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_14": 2013999613
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_15": 1685969867
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_16": -1331061280
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_17": 495041416
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_18": 1524554299
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_2": -470051841
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_3": 2066774868
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_4": -1367531123
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_5": 1033965929
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_6": 870888985
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_7": 825422589
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_8": -630300343
+      "\u015Earap Ba\u011F\u0131 Oyun Aray\xFCz\xFC Sprite Sayfas\u0131_9": 1489600598
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

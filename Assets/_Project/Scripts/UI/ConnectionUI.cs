@@ -29,6 +29,9 @@ namespace Vineyard.UI
             if (manager.transport is PortTransport pt) portText = pt.Port.ToString();
         }
 
+        /// <summary>Bottom edge of the connection panel (the money sits under it).</summary>
+        public static float PanelBottom => panelRect.yMax;
+
         /// <summary>Lets gameplay ignore clicks on the panel (e.g. when re-locking the cursor).</summary>
         public static bool IsPointerOverUI(Vector2 screenPos)
         {

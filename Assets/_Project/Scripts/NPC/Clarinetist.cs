@@ -44,8 +44,6 @@ namespace Vineyard.NPC
         [Tooltip("Tempo his body sways to.")]
         public float bpm = 96f;
 
-        GUIStyle noteStyle;
-
         [SyncVar] uint earFor;
         [SyncVar] double earUntil;
 
@@ -283,6 +281,7 @@ namespace Vineyard.NPC
             speed = Mathf.Lerp(speed, Mathf.Min(delta.magnitude / dt, 4f), 1f - Mathf.Exp(-10f * dt));
             play = Mathf.MoveTowards(play, Playing ? 1f : 0f, dt * 2f);
             ear = Mathf.MoveTowards(ear, EarTarget() != null && speed < 0.3f ? 1f : 0f, dt * 2f);
+            PushUI();
             if (!rigged) return;
 
             for (int i = 0; i < bones.Length; i++) if (bones[i]) bones[i].localRotation = rest[i];
@@ -317,20 +316,35 @@ namespace Vineyard.NPC
 
         // ------------------------------------------------------------------ ear note for the listener
 
+        /// <summary>The "playing in your ear" note in the scene UI (GameUI canvas).</summary>
+        void PushUI()
+        {
+            var ui = GameUI.Instance;
+            if (ui == null || ui.earNote == null) return;
+            var who = EarTarget();
+            bool mine = who != null && who.isLocalPlayer && speed < 0.3f;
+            if (mine)
+            {
+                GameUI.Show(ui.earNote.root, true);
+                GameUI.Set(ui.earNote.sub, $"{Mathf.CeilToInt(Mathf.Max(0f, (float)(earUntil - Now)))} s · click him to stop");
+                shownNote = true;
+            }
+            else if (shownNote) { GameUI.Show(ui.earNote.root, false); shownNote = false; }
+        }
+
+        bool shownNote;
+
         void OnGUI()
         {
+            if (GameUI.Instance != null) return;
             var who = EarTarget();
             if (who == null || !who.isLocalPlayer || speed > 0.3f) return;
             float w = Screen.width;
             float left = Mathf.Max(0f, (float)(earUntil - Now));
-            noteStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            var r = new Rect(w / 2 - 200, 24, 400, 52);
-            var old = GUI.color;
-            GUI.color = GuiGamma.C(new Color(0.08f, 0.06f, 0.05f, 0.62f));
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = GuiGamma.C(new Color(1f, 0.86f, 0.55f));
-            GUI.Label(r, $"♪  He's playing in your ear! ({Mathf.CeilToInt(left)} s)  ♫", noteStyle);
-            GUI.color = old;
+            var r = new Rect(w / 2 - 170, 24, 340, 58);
+            WineUI.Panel(r, 0.96f);
+            WineUI.Text(new Rect(r.x + 40, r.y + 8, r.width - 60, 24), "♪  He's playing in your ear!  ♫", WineUI.Wine, 16, FontStyle.Bold, TextAnchor.MiddleCenter);
+            WineUI.Text(new Rect(r.x + 40, r.y + 30, r.width - 60, 20), $"{Mathf.CeilToInt(left)} s · click him to stop", WineUI.InkSoft, 12, FontStyle.Normal, TextAnchor.MiddleCenter);
         }
     }
 }
