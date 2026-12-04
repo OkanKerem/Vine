@@ -58,6 +58,14 @@ namespace Vineyard.Upgrades
         [SyncVar] int jumpLevel;
         [SyncVar] int bucketLevel;
 
+        // World clock origin: server time when this session's host started. The day / night cycle counts from here,
+        // so time only flows once the game is running (Mirror's server clock counts from app launch).
+        [SyncVar] double sessionStartTime = -1;
+        /// <summary>Server time (NetworkTime.time) at which the session started; negative until known.</summary>
+        public static double SessionStartTime => Instance != null ? Instance.sessionStartTime : -1;
+
+        public override void OnStartServer() => sessionStartTime = NetworkTime.time;
+
         public static TeamUpgrades Instance { get; private set; }
 
         static GameObject prefab;

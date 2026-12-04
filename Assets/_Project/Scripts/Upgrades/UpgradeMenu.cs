@@ -175,7 +175,8 @@ namespace Vineyard.Upgrades
             if (r.level >= r.maxLevel) return;
             if (!CanAfford(r.cost))
             {
-                message = $"{r.title}: {GiantWineBottleController.FormatMoney(r.cost)} needed";
+                var bank = GiantWineBottleController.Instance;
+                message = $"{r.title}: {GiantWineBottleController.FormatMoney(r.cost - (bank != null ? bank.Money : 0))} more needed";
                 messageOk = false; messageTime = Time.unscaledTime;
                 return;
             }
@@ -229,7 +230,7 @@ namespace Vineyard.Upgrades
         static Texture2D Solid(Color c)
         {
             var t = new Texture2D(1, 1) { hideFlags = HideFlags.DontSave };
-            t.SetPixel(0, 0, c);
+            t.SetPixel(0, 0, GuiGamma.C(c));
             t.Apply();
             return t;
         }
@@ -255,12 +256,12 @@ namespace Vineyard.Upgrades
                 sButton = new GUIStyle(GUI.skin.button) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, border = new RectOffset(0, 0, 0, 0) };
                 sButton.normal.background = texButton; sButton.hover.background = texButtonHover; sButton.active.background = texButtonDown;
                 sButton.normal.textColor = sButton.hover.textColor = sButton.active.textColor = Color.white;
-                sButtonLabel = new GUIStyle(sButton);
-                sButtonLabel.normal.background = sButtonLabel.hover.background = sButtonLabel.active.background = null;
+                // Plain label (not a copy of the button style): the skin button's backgrounds painted a grey slab here.
+                sButtonLabel = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
                 sHint = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleRight };
                 sClose = new GUIStyle(sButton);
                 sClose.normal.background = texClose; sClose.hover.background = texCloseHover; sClose.active.background = texCloseHover;
-                sClose.normal.textColor = Muted;
+                sClose.normal.textColor = GuiGamma.C(Muted);
             }
             sTitle.fontSize = Mathf.RoundToInt(22 * ui);
             sCardTitle.fontSize = Mathf.RoundToInt(19 * ui);
@@ -274,7 +275,7 @@ namespace Vineyard.Upgrades
             sClose.fontSize = Mathf.RoundToInt(16 * ui);
         }
 
-        static void Box(Rect r, Color c) { var o = GUI.color; GUI.color = c * o; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = o; }
+        static void Box(Rect r, Color c) { var o = GUI.color; GUI.color = GuiGamma.C(c) * o; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = o; }
 
         static void Frame(Rect r, float t, Color c)
         {
@@ -287,12 +288,12 @@ namespace Vineyard.Upgrades
         static void Label(Rect r, string text, GUIStyle style, Color color)
         {
             var o = style.normal.textColor;
-            style.normal.textColor = color;
+            style.normal.textColor = GuiGamma.C(color);
             GUI.Label(new Rect(Mathf.Round(r.x), Mathf.Round(r.y), Mathf.Round(r.width), Mathf.Round(r.height)), text, style);
             style.normal.textColor = o;
         }
 
-        static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+        static string Hex(Color c) => GuiGamma.Hex(c);
 
         void OnGUI()
         {
@@ -349,6 +350,11 @@ namespace Vineyard.Upgrades
             float mAge = Time.unscaledTime - messageTime;
             string footText; Color footColor;
             if (message != null && mAge < 3f) { footText = message; footColor = messageOk ? Good : Bad; }
+            else if (hovered >= 0 && rows[hovered].level < rows[hovered].maxLevel && !CanAfford(rows[hovered].cost))
+            {
+                footText = $"Need {GiantWineBottleController.FormatMoney(rows[hovered].cost - (bank != null ? bank.Money : 0))} more team money for {rows[hovered].title}.";
+                footColor = Bad;
+            }
             else if (hovered >= 0) { footText = rows[hovered].description; footColor = Text; }
             else { footText = "Paid from the team money. Every player gets them."; footColor = Muted; }
             Label(new Rect(foot.x, foot.y, foot.width - 250f * ui, foot.height), footText, sBody, footColor);
@@ -383,7 +389,7 @@ namespace Vineyard.Upgrades
             // Icon (or the first letter until one is assigned).
             float iconS = 92f * ui;
             Rect icon = new Rect(rect.center.x - iconS / 2f, rect.y + 24f * ui, iconS, iconS);
-            if (r.icon != null) GUI.DrawTexture(icon, r.icon, ScaleMode.ScaleToFit, true);
+            if (r.icon != null) GUI.DrawTexture(icon, GuiGamma.Tex(r.icon), ScaleMode.ScaleToFit, true);
             else Label(icon, string.IsNullOrEmpty(r.title) ? "?" : r.title.Substring(0, 1).ToUpperInvariant(), sIcon, max ? Muted : Gold);
 
             // Title + level pips.
@@ -417,11 +423,11 @@ namespace Vineyard.Upgrades
             }
             else if (!afford)
             {
-                var bank = GiantWineBottleController.Instance;
-                double missing = r.cost - (bank != null ? bank.Money : 0);
+                // Same label as the buyable button, greyed out, with the price in red. How much is missing shows
+                // in the footer on hover, so the button never repeats the same number twice.
                 Box(btn, new Color(1f, 1f, 1f, 0.04f));
                 Frame(btn, 1f, new Color(1f, 1f, 1f, 0.08f));
-                Label(btn, $"{GiantWineBottleController.FormatMoney(r.cost)}   ·   {GiantWineBottleController.FormatMoney(missing)} short", sButtonLabel, Muted);
+                Label(btn, $"Upgrade   <color=#{Hex(Bad)}>{GiantWineBottleController.FormatMoney(r.cost)}</color>", sButtonLabel, Muted);
             }
             else if (GUI.Button(btn, $"Upgrade   {GiantWineBottleController.FormatMoney(r.cost)}", sButton))
                 TryBuy(index);

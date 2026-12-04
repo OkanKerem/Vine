@@ -258,7 +258,7 @@ namespace Vineyard.EditorTools
                 var cols = root.GetComponentsInChildren<Collider>(true);
                 int meshCols = cols.Count(c => c is MeshCollider);
                 var mats = new HashSet<Material>(rs.SelectMany(r => r.sharedMaterials).Where(m => m != null));
-                Log($"Stats: {rs.Length} mesh renderers ({stat} batching-static), {tris / 1000}k triangles total (before culling), {mats.Count} distinct materials, {cols.Length} colliders ({meshCols} mesh, rest primitive), 0 realtime lights besides the sun.");
+                Log($"Stats: {rs.Length} mesh renderers ({stat} batching-static), {tris / 1000}k triangles total (before culling), {mats.Count} distinct materials, {cols.Length} colliders ({meshCols} mesh, rest primitive), realtime lights: sun / moon plus the night lamps added by DayNightSetup.");
             }
 
             // NavMesh (also used to verify routes; kept for future NPCs).
