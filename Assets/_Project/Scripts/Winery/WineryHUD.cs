@@ -14,12 +14,15 @@ namespace Vineyard.Winery
         PlayerInteractor interactor;
         PlayerBucket bucket;
         Vineyard.Building.PlayerBuilder builder;
+        Vineyard.Fishing.PlayerRod rod;
         Vineyard.Upgrades.UpgradeMenu menu;
 
         [Tooltip("Optional hand-slot icon (transparent PNG). Without one a drawn placeholder is shown.")]
         public Texture2D bucketIcon;
         [Tooltip("Optional hand-slot icon (transparent PNG). Without one a drawn placeholder is shown.")]
         public Texture2D hammerIcon;
+        [Tooltip("Hand-slot icon for the fishing rod (Tools > Vineyard > Setup Fishing renders one).")]
+        public Texture2D rodIcon;
 
         struct Floater { public Vector3 pos; public string text; public float time; }
         readonly List<Floater> floaters = new List<Floater>();
@@ -41,6 +44,7 @@ namespace Vineyard.Winery
             interactor = GetComponent<PlayerInteractor>();
             bucket = GetComponent<PlayerBucket>();
             builder = GetComponent<Vineyard.Building.PlayerBuilder>();
+            rod = GetComponent<Vineyard.Fishing.PlayerRod>();
             interactor.FloatingText += (p, t) => floaters.Add(new Floater { pos = p, text = t, time = Time.unscaledTime });
         }
 
@@ -253,8 +257,9 @@ namespace Vineyard.Winery
             if (bucket.Amount != lastAmount) { if (lastAmount >= 0) bucketPulse = 1f; lastAmount = bucket.Amount; }
             bucketPulse = Mathf.MoveTowards(bucketPulse, 0f, Time.unscaledDeltaTime * 2.5f);
             var t = bucket.Type;
-            bool hasBucket = !hammer && bucket.HasBucket;
-            bool empty = !hammer && !hasBucket;
+            bool rodHeld = !hammer && rod != null && rod.HasRod;
+            bool hasBucket = !hammer && !rodHeld && bucket.HasBucket;
+            bool empty = !hammer && !rodHeld && !hasBucket;
 
             // The slot: centred on the screen, info to its right. On short screens where the prompt reaches
             // down to it, it moves to the bottom-left corner instead of covering the prompt.
@@ -263,7 +268,7 @@ namespace Vineyard.Winery
             Rect slot = new Rect(slotX - s / 2, h - 24 - 76 + (76 - s) / 2, s, s);
             Box(new Rect(slot.x, slot.y + 3, slot.width, slot.height), new Color(0f, 0f, 0f, 0.35f));   // shadow
             Box(slot, new Color(0.06f, 0.045f, 0.035f, 0.72f));
-            Color edge = empty ? new Color(1f, 1f, 1f, 0.18f) : hasBucket ? Color.Lerp(Gold, ColorOf(t), t == ResourceType.Empty ? 0f : 0.6f) : Gold;
+            Color edge = empty ? new Color(1f, 1f, 1f, 0.18f) : rodHeld ? Gold : hasBucket ? Color.Lerp(Gold, ColorOf(t), t == ResourceType.Empty ? 0f : 0.6f) : Gold;
             Frame(slot, 2f, edge);
             Rect inner = new Rect(slot.x + 8, slot.y + 8, slot.width - 16, slot.height - 16);
 
@@ -271,6 +276,11 @@ namespace Vineyard.Winery
             {
                 if (hammerIcon != null) GUI.DrawTexture(inner, Vineyard.UI.GuiGamma.Tex(hammerIcon), ScaleMode.ScaleToFit, true);
                 else DrawHammerGlyph(inner);
+            }
+            else if (rodHeld)
+            {
+                if (rodIcon != null) GUI.DrawTexture(inner, Vineyard.UI.GuiGamma.Tex(rodIcon), ScaleMode.ScaleToFit, true);
+                else DrawRodGlyph(inner);
             }
             else if (hasBucket)
             {
@@ -292,6 +302,12 @@ namespace Vineyard.Winery
                 name = "Hammer"; nameColor = Gold;
                 keys = "<color=#FFD98A>[B]</color> Build    <color=#FFD98A>[Q]</color> Put down";
             }
+            else if (rodHeld)
+            {
+                name = "Fishing Rod"; nameColor = Gold;
+                detail = "Click the stream to fish";
+                keys = "<color=#FFD98A>[Q]</color> Put down";
+            }
             else if (hasBucket)
             {
                 name = t == ResourceType.Empty ? "Empty bucket" : t.Label();
@@ -303,7 +319,7 @@ namespace Vineyard.Winery
             else
             {
                 name = "Empty hand"; nameColor = new Color(0.8f, 0.8f, 0.8f);
-                detail = "Click a bucket or hammer to pick it up";
+                detail = "Click a bucket, hammer or rod to pick it up";
             }
             Shadowed(new Rect(ix, iy + 4, iw, 24), $"<size={18 + Mathf.RoundToInt(bucketPulse * 3)}><b>{name}</b></size>", center, nameColor);
             if (detail != null) Shadowed(new Rect(ix, iy + 28, iw + 60, 20), detail, center, hasBucket ? Color.white : light);
@@ -340,6 +356,16 @@ namespace Vineyard.Winery
             Box(new Rect(r.center.x - r.width * 0.3f, r.y + 2, r.width * 0.6f, 2), new Color(0.75f, 0.72f, 0.68f));
             Box(new Rect(r.center.x - r.width * 0.3f, r.y + 2, 2, top - r.y - 2), new Color(0.75f, 0.72f, 0.68f));
             Box(new Rect(r.center.x + r.width * 0.3f - 2, r.y + 2, 2, top - r.y - 2), new Color(0.75f, 0.72f, 0.68f));
+        }
+
+        /// <summary>Placeholder until a rod icon is assigned.</summary>
+        void DrawRodGlyph(Rect r)
+        {
+            var old = GUI.matrix;
+            GUIUtility.RotateAroundPivot(35f, r.center);
+            Box(new Rect(r.center.x - 1.5f, r.y + 2, 3, r.height - 4), new Color(0.55f, 0.38f, 0.22f));        // pole
+            Box(new Rect(r.center.x - 5, r.yMax - r.height * 0.3f, 10, 8), new Color(0.6f, 0.62f, 0.66f));      // reel
+            GUI.matrix = old;
         }
 
         /// <summary>Placeholder until a hammer icon is assigned.</summary>

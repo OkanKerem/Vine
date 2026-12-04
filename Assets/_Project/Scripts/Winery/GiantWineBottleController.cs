@@ -14,7 +14,7 @@ namespace Vineyard.Winery
         [Header("Tuning (upgrade-ready)")]
         [SyncVar] public int capacity = 10000;
         [Tooltip("Money the team earns for every litre of wine poured into the bottle.")]
-        [SyncVar] public float moneyPerLitre = 0.1f;
+        [SyncVar] public float moneyPerLitre = 1f;
 
         [Header("Visuals (from the GiantWineTank model)")]
         public Transform wineLiquid;          // WineLiquid mesh
@@ -30,9 +30,34 @@ namespace Vineyard.Winery
         public Renderer glass;
         public Color liquidColor = new Color(0.58f, 0.05f, 0.13f, 1f);
 
+        [Header("Money")]
+        [Tooltip("Team money when the host starts a game.")]
+        public double startingMoney = 0;
+        [Tooltip("Live team money. In Play Mode (on the host) type a value here to change it for everyone.")]
+        [SerializeField] double teamMoney;
+
         [SyncVar] int wine;
         [SyncVar] double lastPourTime = -999;
         [SyncVar] double money;
+
+        public override void OnStartServer()
+        {
+            money = System.Math.Max(0, startingMoney);
+            teamMoney = money;
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Inspector edit of <see cref="teamMoney"/> while playing as host: becomes the real (synced) money.</summary>
+        protected override void OnValidate()
+        {
+            base.OnValidate();
+            // OnValidate also runs before the object is spawned (no NetworkIdentity yet): isServer would throw then.
+            if (!Application.isPlaying || !NetworkServer.active || double.IsNaN(teamMoney)) return;
+            var id = GetComponent<NetworkIdentity>();
+            if (id == null || !id.isServer) return;
+            if (System.Math.Abs(teamMoney - money) > 1e-6) money = System.Math.Max(0, teamMoney);
+        }
+#endif
 
         public int Wine => wine;
         /// <summary>Team money earned from wine poured into the bottle.</summary>
@@ -43,7 +68,7 @@ namespace Vineyard.Winery
         void OnEnable() => Instance = this;
         void OnDisable() { if (Instance == this) Instance = null; }
 
-        public static string FormatMoney(double m) => m.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        public static string FormatMoney(double m) => System.Math.Round(m).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
         public float Fill => capacity > 0 ? wine / (float)capacity : 0f;
 
         Transform liquidPivot;
@@ -76,6 +101,7 @@ namespace Vineyard.Winery
 
         void Update()
         {
+            teamMoney = money;   // the Inspector shows the live value
             Build();
             // Late joiners snap to the current level; afterwards the level eases toward the target.
             float fill = !firstFrame && VisualsHeld && Fill > shownFill ? shownFill : Fill;   // wine not poured in yet
@@ -145,6 +171,13 @@ namespace Vineyard.Winery
             if (amount < 0 || double.IsNaN(amount) || money + 1e-6 < amount) return false;
             money = System.Math.Max(0, money - amount);
             return true;
+        }
+
+        /// <summary>Adds team money from other sources (selling fish).</summary>
+        [Server]
+        public void ServerAddMoney(double amount)
+        {
+            if (amount > 0 && !double.IsNaN(amount) && !double.IsInfinity(amount)) money += amount;
         }
 
         /// <summary>Upgrade hook: bigger bottle.</summary>

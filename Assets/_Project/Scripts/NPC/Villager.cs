@@ -50,6 +50,8 @@ namespace Vineyard.NPC
         public Vector2 idleSeconds = new Vector2(2f, 7f);
         [Tooltip("Turn to face a player closer than this while idle (m).")]
         public float noticeDistance = 4f;
+        [Tooltip("Stays where it was spawned (shopkeepers such as the fisherman): no wandering, only turns to players.")]
+        public bool stationary;
 
         [Header("Walk animation")]
         public float strideDegrees = 32f;
@@ -98,8 +100,11 @@ namespace Vineyard.NPC
         public override void OnStartServer()
         {
             home = transform.position;
+            homeRotation = transform.rotation;
             if (seed == 0) seed = Random.Range(1, int.MaxValue);
             ApplyLook();
+            lastPos = transform.position;
+            if (stationary) return;   // no agent: it never walks, and its spot may be off the NavMesh (inside a hut)
             agent.enabled = true;
             agent.speed = walkSpeed;
             if (!agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out var hit, 3f, NavMesh.AllAreas))
@@ -256,9 +261,24 @@ namespace Vineyard.NPC
 
         // ------------------------------------------------------------------ wandering (server)
 
+        Quaternion homeRotation = Quaternion.identity;
+
         [ServerCallback]
         void Update()
         {
+            if (stationary)
+            {
+                // Faces a nearby player, otherwise turns back to its post.
+                var p = NearestPlayer(noticeDistance + 2f);
+                Quaternion want = homeRotation;
+                if (p != null)
+                {
+                    Vector3 d = p.position - transform.position; d.y = 0f;
+                    if (d.sqrMagnitude > 0.01f) want = Quaternion.LookRotation(d);
+                }
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 120f * Time.deltaTime);
+                return;
+            }
             if (!agent.enabled || !agent.isOnNavMesh) return;
             float now = Time.time;
 
@@ -385,6 +405,18 @@ namespace Vineyard.NPC
         }
 
         // ------------------------------------------------------------------ spawning (server)
+
+        /// <summary>Host: spawn one villager that stays at <paramref name="position"/> (a shopkeeper).</summary>
+        [Server]
+        public static Villager ServerSpawnStationary(Vector3 position, Quaternion rotation)
+        {
+            if (Prefab == null) { Debug.LogError($"[NPC] Resources/{ResourcePath} prefab missing — run Tools > Vineyard > Setup Villagers."); return null; }
+            var go = Instantiate(Prefab, position, rotation);
+            var v = go.GetComponent<Villager>();
+            v.stationary = true;
+            NetworkServer.Spawn(go);
+            return v;
+        }
 
         /// <summary>Host: spawn <paramref name="count"/> villagers on NavMesh points around <paramref name="centre"/>.</summary>
         [Server]

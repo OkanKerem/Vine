@@ -22,7 +22,7 @@ namespace Vineyard.Winery
 
         [Header("Upgrades (aim + U), levels 1-3")]
         [Tooltip("Price of level 1, 2, 3 (team money).")]
-        public float[] upgradeCost = { 2f, 4f, 6f };
+        public float[] upgradeCost = { 20f, 40f, 60f };
         [Tooltip("Tank size (litres in and out) at level 1, 2, 3.")]
         public int[] upgradeCapacity = { 30, 40, 60 };
         [Tooltip("Seconds to ferment a batch at level 1, 2, 3.")]

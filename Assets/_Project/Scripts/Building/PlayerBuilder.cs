@@ -137,7 +137,7 @@ namespace Vineyard.Building
         void Update()
         {
             bool held = hasHammer;
-            if (bucket) bucket.HiddenByTool = held;
+            if (bucket) bucket.HiddenByTool = held || PlayerHands.HoldsRod(bucket);
             if (hammerWorld && hammerWorld.activeSelf != held) hammerWorld.SetActive(held);
             if (!isLocalPlayer) return;
 

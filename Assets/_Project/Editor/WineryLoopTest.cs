@@ -379,7 +379,7 @@ namespace Vineyard.EditorTools
             foreach (var w in Click("Bottle: pour wine", bottleSpot, funnel, true)) yield return w;
             Check("Bucket empties", bucket.Amount == 0 && bucket.Type == ResourceType.Empty, B());
             Check("Bottle gains 10 L", bottle.Wine == 10, $"{bottle.Wine}/{bottle.capacity}");
-            Check("Team earns 0.1 money per litre (10 L -> 1.0)", System.Math.Abs(bottle.Money - 10 * bottle.moneyPerLitre) < 1e-4, $"money {bottle.Money}");
+            Check("Team earns 1 money per litre (10 L -> 10)", System.Math.Abs(bottle.Money - 10 * bottle.moneyPerLitre) < 1e-4, $"money {bottle.Money}");
             yield return 0.4f;
             Shot("t5b_bottle_pouring", bottleSpot + new Vector3(-2.5f, 1.8f, -2.5f), funnel.FeedbackPoint, 55f);
             yield return 2.5f;
@@ -559,7 +559,7 @@ namespace Vineyard.EditorTools
                 if (menu && team && moneyF != null)
                 {
                     double oldMoney = bottle.Money;
-                    moneyF.SetValue(bottle, 50.0);                                   // test supply
+                    moneyF.SetValue(bottle, 500.0);                                   // test supply
 
                     // Machine chip under the fermenter prompt (bucket held: grapes).
                     Stand(fermIn);
@@ -600,7 +600,7 @@ namespace Vineyard.EditorTools
                     var builder = player.GetComponent<Vineyard.Building.PlayerBuilder>();
                     if (builder)
                     {
-                        moneyF.SetValue(bottle, 3.5);
+                        moneyF.SetValue(bottle, 35.0);
                         bool hadHammer = builder.HasHammer;
                         builder.ServerGiveHammer();
                         typeof(Vineyard.Building.PlayerBuilder).GetProperty("BuildMode").SetValue(builder, true);

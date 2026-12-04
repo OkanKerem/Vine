@@ -56,6 +56,8 @@ namespace Vineyard.Networking
             if (vp != null && !spawnPrefabs.Contains(vp)) spawnPrefabs.Add(vp);
             var wh = WorldHammer.Prefab;
             if (wh != null && !spawnPrefabs.Contains(wh)) spawnPrefabs.Add(wh);
+            var wr = Vineyard.Fishing.WorldRod.Prefab;
+            if (wr != null && !spawnPrefabs.Contains(wr)) spawnPrefabs.Add(wr);
             // Buildable stations (grape field, press, fermenter) are spawned by the host's build system.
             var catalog = BuildCatalog.Instance;
             if (catalog != null)
@@ -72,6 +74,7 @@ namespace Vineyard.Networking
             SpawnHammers();
             int n = Villager.ServerSpawnAround(villageCentre, villageRadius, villagers);
             if (villagers > 0) Debug.Log($"[NPC] Spawned {n}/{villagers} villagers.");
+            // The fisherman in the hut is a scene object (Village/Fishing), spawned with the scene.
         }
 
         /// <summary>Hammers lie next to the spawn: a player puts the bucket down (Q) and picks one up to build.</summary>

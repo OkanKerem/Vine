@@ -33,8 +33,8 @@ namespace Vineyard.Winery
         {
             if (bucket == null) return Blocked("Bucket", Contents, "");
             if (bucket.IsPouring) return Blocked("Bucket", Contents, "Pouring...");
-            var builder = bucket.GetComponent<Vineyard.Building.PlayerBuilder>();
-            if (builder != null && builder.HasHammer) return Action("Bucket", Contents, "Swap hammer for bucket");
+            if (PlayerHands.HoldsHammer(bucket)) return Action("Bucket", Contents, "Swap hammer for bucket");
+            if (PlayerHands.HoldsRod(bucket)) return Action("Bucket", Contents, "Swap rod for bucket");
             return Action("Bucket", Contents, bucket.HasBucket ? "Swap buckets" : "Pick up");
         }
 
@@ -44,12 +44,10 @@ namespace Vineyard.Winery
             success = false; floatText = null;
             if (target.part != InteractionPart.BucketPickup || bucket == null || bucket.IsPouring) return null;
 
-            // Single slot: a held hammer goes down where this bucket stood.
-            var builder = bucket.GetComponent<Vineyard.Building.PlayerBuilder>();
-            if (builder != null && builder.HasHammer)
+            // Single slot: a held hammer / rod goes down where this bucket stood.
+            if (PlayerHands.HoldsHammer(bucket) || PlayerHands.HoldsRod(bucket))
             {
-                if (bucket.HasBucket || !builder.ServerTakeHammer()) return null;
-                Vineyard.Building.WorldHammer.ServerSpawn(transform.position, transform.eulerAngles.y);
+                if (bucket.HasBucket || !PlayerHands.ServerDropHeld(bucket, transform.position, transform.eulerAngles.y)) return null;
                 bucket.ServerGiveBucket(type, amount, capacity);
                 NetworkServer.Destroy(gameObject);
                 success = true;

@@ -33,11 +33,11 @@ namespace Vineyard.Upgrades
         }
 
         [Tooltip("Multiplier on walk and sprint speed.")]
-        public Track speed = new Track { label = "Speed", description = DefaultSpeed, cost = new[] { 1f, 2f, 4f }, value = new[] { 1f, 1.15f, 1.3f, 1.5f } };
+        public Track speed = new Track { label = "Speed", description = DefaultSpeed, cost = new[] { 10f, 20f, 40f }, value = new[] { 1f, 1.15f, 1.3f, 1.5f } };
         [Tooltip("Multiplier on jump height.")]
-        public Track jump = new Track { label = "Jump", description = DefaultJump, cost = new[] { 1f, 2f, 4f }, value = new[] { 1f, 1.35f, 1.7f, 2.1f } };
+        public Track jump = new Track { label = "Jump", description = DefaultJump, cost = new[] { 10f, 20f, 40f }, value = new[] { 1f, 1.35f, 1.7f, 2.1f } };
         [Tooltip("Bucket capacity in litres / grapes (every player's bucket and every bucket on the ground).")]
-        public Track bucket = new Track { label = "Bucket", description = DefaultBucket, cost = new[] { 1.5f, 3f, 5f }, value = new[] { 10f, 15f, 20f, 30f } };
+        public Track bucket = new Track { label = "Bucket", description = DefaultBucket, cost = new[] { 15f, 30f, 50f }, value = new[] { 10f, 15f, 20f, 30f } };
 
         const string DefaultSpeed = "Everyone on the team walks and sprints faster.";
         const string DefaultJump = "Everyone on the team jumps higher.";

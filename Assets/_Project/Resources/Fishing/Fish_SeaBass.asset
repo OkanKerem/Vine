@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b483177be42f28d46bca5a06f00e00f4, type: 3}
+  m_Name: Fish_SeaBass
+  m_EditorClassIdentifier: Assembly-CSharp::Vineyard.Fishing.FishData
+  displayName: Sea Bass
+  weight: 35
+  sellPrice: 3
+  model: {fileID: 1809855982420343196, guid: a20ffe8d10c78534cafd817b38517e05, type: 3}

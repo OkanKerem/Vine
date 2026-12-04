@@ -158,11 +158,12 @@ namespace Vineyard.Player
             }
         }
 
-        static bool InputEnabled => Cursor.lockState == CursorLockMode.Locked;
+        static bool InputEnabled => Cursor.lockState == CursorLockMode.Locked && !Vineyard.UI.UiFocus.Frozen;
 
         void HandleCursor()
         {
             if (Vineyard.UI.UiFocus.Modal) return;   // a panel owns the cursor (and closes itself on Esc)
+            if (Vineyard.UI.UiFocus.Frozen) return;  // a minigame owns the keys (Esc ends it, the cursor stays locked)
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
