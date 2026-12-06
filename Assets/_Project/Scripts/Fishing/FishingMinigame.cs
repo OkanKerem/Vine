@@ -175,6 +175,77 @@ namespace Vineyard.Fishing
             NewZone();
         }
 
+        void LateUpdate()
+        {
+            if (player != null && player.isLocalPlayer && GameUI.Instance != null) PushUI(GameUI.Instance);
+        }
+
+        /// <summary>The scene UI (GameUI canvas): the bag, the minigame bar, the catch banner.</summary>
+        void PushUI(GameUI ui)
+        {
+            float now = Time.unscaledTime;
+            // Bag.
+            var tbl = FishTable.Instance;
+            bool bag = fish != null && fish.Total > 0 && tbl != null;
+            GameUI.Show(ui.fishBag.root, bag);
+            if (bag)
+            {
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < fish.counts.Count; i++)
+                {
+                    if (fish.counts[i] <= 0) continue;
+                    var f = tbl.Get(i);
+                    if (sb.Length > 0) sb.Append('\n');
+                    sb.Append(fish.counts[i]).Append("× ").Append(f ? f.displayName : "?");
+                }
+                GameUI.Set(ui.fishBag.value, $"worth {fish.Value}");
+                GameUI.Set(ui.fishBag.list, sb.ToString());
+            }
+
+            // Minigame.
+            var g = ui.fishing;
+            GameUI.Show(g.root, Active);
+            if (Active && table != null)
+            {
+                float bad = Mathf.Clamp01(1f - (now - badAt) / 0.4f);
+                float good = Mathf.Clamp01(1f - (now - goodAt) / 0.35f);
+                if (g.shake) g.shake.anchoredPosition = new Vector2(Mathf.Sin(now * 70f) * 7f * bad, 0f);
+                GameUI.Set(g.title, waiting ? "Reeling in..." : "Fishing", waiting ? WineUI.Wine : WineUI.Ink);
+                int need = table.hitsNeeded;
+                for (int i = 0; i < g.pips.Length; i++)
+                {
+                    if (!g.pips[i]) continue;
+                    GameUI.Show(g.pips[i].gameObject, i < need);
+                    g.pips[i].color = i < stage ? (i == stage - 1 && good > 0f ? Color.Lerp(WineUI.Leaf, Color.white, good) : WineUI.Leaf) : new Color(0.36f, 0.22f, 0.1f, 0.3f);
+                }
+                if (g.trackEdge) g.trackEdge.color = bad > 0f ? Color.Lerp(new Color(0.29f, 0.2f, 0.13f, 0.9f), WineUI.Bad, bad) : new Color(0.29f, 0.2f, 0.13f, 0.9f);
+                if (g.zone)
+                {
+                    g.zone.anchorMin = new Vector2(Mathf.Clamp01(shownCenter - shownWidth * 0.5f), 0f);
+                    g.zone.anchorMax = new Vector2(Mathf.Clamp01(shownCenter + shownWidth * 0.5f), 1f);
+                    g.zone.offsetMin = g.zone.offsetMax = Vector2.zero;
+                }
+                if (g.zoneImage) g.zoneImage.color = Color.Lerp(new Color(0.48f, 0.53f, 0.31f), new Color(0.75f, 0.85f, 0.5f), good);
+                if (g.marker)
+                {
+                    g.marker.anchorMin = new Vector2(marker, 0f);
+                    g.marker.anchorMax = new Vector2(marker, 1f);
+                    g.marker.anchoredPosition = Vector2.zero;
+                }
+            }
+
+            // Banner.
+            float age = now - bannerAt;
+            bool on = banner != null && age < 2.6f;
+            GameUI.Show(ui.fishBanner.root.gameObject, on);
+            if (on)
+            {
+                ui.fishBanner.root.alpha = Mathf.Clamp01(age / 0.15f) * Mathf.Clamp01((2.6f - age) / 0.5f);
+                GameUI.Set(ui.fishBanner.title, banner, bannerColor);
+                GameUI.Set(ui.fishBanner.sub, bannerSub);
+            }
+        }
+
         void Update()
         {
             AnimateCaughtModel();
@@ -390,7 +461,7 @@ namespace Vineyard.Fishing
 
         void OnGUI()
         {
-            if (player == null || !player.isLocalPlayer) return;
+            if (player == null || !player.isLocalPlayer || GameUI.Instance != null) return;
             Styles();
             float w = Screen.width, h = Screen.height, now = Time.unscaledTime;
 
@@ -417,43 +488,45 @@ namespace Vineyard.Fishing
             if (tbl == null) return;
             int lines = 0;
             for (int i = 0; i < fish.counts.Count; i++) if (fish.counts[i] > 0) lines++;
-            Rect r = new Rect(w - 190, 106, 170, 28 + lines * 19);
-            Box(r, Panel);
-            Box(new Rect(r.xMax - 4, r.y, 4, r.height), Gold);
-            Shadowed(new Rect(r.x + 14, r.y + 4, 150, 18), $"<b>FISH</b>  <color=#FFD98A>{fish.Value}</color>", left, Light);
-            float y = r.y + 24;
+            float k = WineUI.Scale, cw = WineryHUD.GoalWidth, lh = 22f * k;
+            Rect r = new Rect(w - 20 - cw, WineryHUD.RightColumnTop + Vineyard.Drinks.DrunkEffect.HudHeight, cw, 40 * k + lines * lh);
+            WineUI.Shadow(r);
+            WineUI.Card(r);
+            WineUI.Text(new Rect(r.x + 18, r.y + 8 * k, r.width - 36, 22 * k), "Fish", WineUI.Ink, WineUI.Font(18), FontStyle.Bold);
+            WineUI.Text(new Rect(r.x + 18, r.y + 8 * k, r.width - 36, 22 * k), $"worth {fish.Value}", WineUI.Wine, WineUI.Font(17), FontStyle.Bold, TextAnchor.MiddleRight);
+            float y = r.y + 32 * k;
             for (int i = 0; i < fish.counts.Count; i++)
             {
                 if (fish.counts[i] <= 0) continue;
                 var f = tbl.Get(i);
-                Shadowed(new Rect(r.x + 14, y, 150, 18), $"{fish.counts[i]}× {(f ? f.displayName : "?")}", left, Color.white);
-                y += 19;
+                WineUI.Text(new Rect(r.x + 18, y, r.width - 36, lh), $"{fish.counts[i]}× {(f ? f.displayName : "?")}", WineUI.InkSoft, WineUI.Font(16));
+                y += lh;
             }
         }
 
         void DrawGame(float w, float h, float now)
         {
-            float pw = Mathf.Min(560f, w - 40f), ph = 112f;
+            float pw = Mathf.Min(560f, w - 40f), ph = 122f;
             float bad = Mathf.Clamp01(1f - (now - badAt) / 0.4f);
             float good = Mathf.Clamp01(1f - (now - goodAt) / 0.35f);
             float shake = Mathf.Sin(now * 70f) * 7f * bad;
             Rect p = new Rect(w / 2 - pw / 2 + shake, h - 24 - 76 - 18 - ph, pw, ph);
-            Box(p, Panel);
-            Box(new Rect(p.x, p.y, 4, p.height), Gold);
+            WineUI.Shadow(p);
+            WineUI.Panel(p);
 
             // Title + hit pips.
-            Shadowed(new Rect(p.x + 18, p.y + 6, 300, 26), waiting ? "Reeling in..." : "Fishing", title, waiting ? Gold : Color.white);
+            WineUI.Text(new Rect(p.x + 56, p.y + 10, 300, 26), waiting ? "Reeling in..." : "Fishing", waiting ? WineUI.Wine : WineUI.Ink, 18, FontStyle.Bold);
             int need = table.hitsNeeded;
-            float dot = 13f, gap = 7f, dx = p.xMax - 18 - need * dot - (need - 1) * gap;
+            float dot = 13f, gap = 7f, dx = p.xMax - 24 - need * dot - (need - 1) * gap;
             for (int i = 0; i < need; i++)
             {
-                Rect dr = new Rect(dx + i * (dot + gap), p.y + 13, dot, dot);
-                Box(dr, new Color(0f, 0f, 0f, 0.5f));
-                if (i < stage) Box(new Rect(dr.x + 2, dr.y + 2, dr.width - 4, dr.height - 4), i == stage - 1 && good > 0f ? Color.Lerp(Gold, Color.white, good) : Gold);
+                Rect dr = new Rect(dx + i * (dot + gap), p.y + 17, dot, dot);
+                WineUI.Box(dr, new Color(0.36f, 0.22f, 0.1f, 0.45f));
+                if (i < stage) WineUI.Box(new Rect(dr.x + 2, dr.y + 2, dr.width - 4, dr.height - 4), i == stage - 1 && good > 0f ? Color.Lerp(WineUI.Leaf, Color.white, good) : WineUI.Leaf);
             }
 
             // The bar: green zone, marker.
-            Rect bar = new Rect(p.x + 18, p.y + 40, p.width - 36, 30);
+            Rect bar = new Rect(p.x + 24, p.y + 46, p.width - 48, 30);
             Box(new Rect(bar.x - 2, bar.y - 2, bar.width + 4, bar.height + 4), bad > 0f ? new Color(Bad.r, Bad.g, Bad.b, 0.9f * bad) : new Color(0f, 0f, 0f, 0.35f));
             Box(bar, new Color(0.03f, 0.08f, 0.1f, 0.85f));
             float zx = bar.x + (shownCenter - shownWidth * 0.5f) * bar.width, zw = shownWidth * bar.width;
@@ -465,8 +538,8 @@ namespace Vineyard.Fishing
             Box(new Rect(mx - 3, bar.y - 6, 6, bar.height + 12), new Color(0f, 0f, 0f, 0.7f));
             Box(new Rect(mx - 1.5f, bar.y - 5, 3, bar.height + 10), Color.white);
 
-            Shadowed(new Rect(p.x, p.y + 78, p.width, 22),
-                     "<color=#FFD98A>[Space]</color> / <color=#FFD98A>[LMB]</color> in the green      <color=#FFD98A>[Esc]</color> reel in", small, Light);
+            WineUI.Text(new Rect(p.x, p.y + 84, p.width, 22),
+                     "<b>[Space]</b> / <b>[LMB]</b> in the green      <b>[Esc]</b> reel in", WineUI.InkSoft, 14, FontStyle.Normal, TextAnchor.MiddleCenter);
         }
     }
 }
