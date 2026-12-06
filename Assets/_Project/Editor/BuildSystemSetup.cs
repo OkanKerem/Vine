@@ -354,12 +354,12 @@ namespace Vineyard.EditorTools
                 }
                 e.prefab = prefab;   // names / prices / descriptions edited in the asset are kept
             }
-            Ensure("grape_field", "Grapevine", "One grapevine on tilled soil", 1f, field);
-            Ensure("grape_press", "Grape Press", "Grapes → grape juice", 3f, press);
-            Ensure("fermenter", "Fermenter", "Grape juice → wine", 4f, ferm);
+            Ensure("grape_field", "Grapevine", "One grapevine on tilled soil", 10f, field);
+            Ensure("grape_press", "Grape Press", "Grapes → grape juice", 30f, press);
+            Ensure("fermenter", "Fermenter", "Grape juice → wine", 40f, ferm);
 
             var vine = cat.entries.First(x => x.id == "grape_field");
-            if (vine.displayName == "Grape Field") { vine.displayName = "Grapevine"; vine.description = "One grapevine on tilled soil"; vine.cost = 1f; }
+            if (vine.displayName == "Grape Field") { vine.displayName = "Grapevine"; vine.description = "One grapevine on tilled soil"; vine.cost = 10f; }
             Icon(cat, "grape_field", "Grapevine_Preview.png");
             Icon(cat, "grape_press", "SmallGrapePress_Preview.png");
             Icon(cat, "fermenter", "SmallFermentationStation_Preview.png");

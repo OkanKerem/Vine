@@ -42,6 +42,7 @@ namespace Vineyard.Winery
         NetworkPlayer player;
         PlayerBucket bucket;
         PlayerBuilder builder;
+        Vineyard.Fishing.PlayerRod rod;
         UpgradeMenu menu;
         bool wasLocked;
         float nextClickTime;
@@ -54,12 +55,18 @@ namespace Vineyard.Winery
             player = GetComponent<NetworkPlayer>();
             bucket = GetComponent<PlayerBucket>();
             builder = GetComponent<PlayerBuilder>();
+            rod = GetComponent<Vineyard.Fishing.PlayerRod>();
         }
 
-        /// <summary>Hammer in hand (single slot: no bucket): only ground items can be picked up / swapped.</summary>
+        /// <summary>Hammer in hand (single slot: no bucket).</summary>
         bool HandsOnHammer => builder != null && builder.HasHammer;
+        /// <summary>Fishing rod in hand (single slot: no bucket).</summary>
+        bool HandsOnRod => rod != null && rod.HasRod;
+        /// <summary>A tool in hand: only ground items (swap) and hands-free leisure parts can be used.</summary>
+        bool HandsOnTool => HandsOnHammer || HandsOnRod;
 
-        static bool IsPickup(InteractionPart part) => part == InteractionPart.BucketPickup || part == InteractionPart.HammerPickup;
+        static bool IsPickup(InteractionPart part) => part.IsPickup();
+        static bool ToolAllows(InteractionPart part) => part.IsPickup() || part.IsLeisure();
 
         /// <summary>Floating "+8 Grapes"-style text for the local player (also used by the build system).</summary>
         public void ShowFloatingText(Vector3 position, string text) => FloatingText?.Invoke(position, text);
@@ -80,7 +87,7 @@ namespace Vineyard.Winery
         void Update()
         {
             if (!isLocalPlayer) return;
-            if ((builder != null && builder.BuildMode) || (menu != null && menu.Open))   // build mode / upgrade panel take the clicks
+            if ((builder != null && builder.BuildMode) || (menu != null && menu.Open) || Vineyard.UI.UiFocus.Frozen)   // build mode / upgrade panel / fishing take the clicks
             {
                 SetCurrent(null);
                 CurrentPrompt = default;
@@ -102,6 +109,7 @@ namespace Vineyard.Winery
             if (locked && kb != null && kb.qKey.wasPressedThisFrame)                        // Q: put the held item down
             {
                 if (HandsOnHammer) builder.RequestDropHammer();
+                else if (HandsOnRod) rod.RequestDropRod();
                 else RequestDropBucket();
             }
             wasLocked = locked;
@@ -118,7 +126,7 @@ namespace Vineyard.Winery
                 {
                     var it = hit.collider.GetComponentInParent<WineryInteractable>();
                     if (it != null && it.station != null && it.station.isActiveAndEnabled && it.station.netId != 0 &&
-                        (!HandsOnHammer || IsPickup(it.part)))
+                        (!HandsOnTool || ToolAllows(it.part)))
                         hitTarget = it;
                 }
             }
@@ -162,7 +170,7 @@ namespace Vineyard.Winery
         {
             if (NetworkTime.time - lastServerRequest < serverMinInterval) return;   // spam / duplicate clicks
             lastServerRequest = NetworkTime.time;
-            if (HandsOnHammer && !IsPickup(part)) return;                            // a hammer can't work machines
+            if (HandsOnTool && !ToolAllows(part)) return;                           // a hammer / rod can't work machines
             if (bucket.IsPouring) return;                                            // hands busy tipping the bucket
             if (bucket.IsTransferring && UsesBucket(part)) return;                   // still pouring into a machine
 
@@ -236,7 +244,7 @@ namespace Vineyard.Winery
 
         /// <summary>Parts that move content in or out of the bucket (the press handle does not).</summary>
         static bool UsesBucket(InteractionPart part) =>
-            part != InteractionPart.PressHandle && part != InteractionPart.BottleBody && part != InteractionPart.BottleTap;
+            part != InteractionPart.PressHandle && part != InteractionPart.BottleBody && part != InteractionPart.BottleTap && !part.IsLeisure();
 
         /// <summary>G: pour the bucket out (also used by automated tests).</summary>
         public void RequestEmptyBucket()
@@ -255,7 +263,7 @@ namespace Vineyard.Winery
         {
             if (NetworkTime.time - lastServerRequest < serverMinInterval) return;
             lastServerRequest = NetworkTime.time;
-            if (HandsOnHammer || !bucket.HasBucket || bucket.IsBusy || WorldBucket.Prefab == null) return;
+            if (HandsOnTool || !bucket.HasBucket || bucket.IsBusy || WorldBucket.Prefab == null) return;
             Vector3 fwd = transform.forward;
             Vector3 spot = WorldBucket.FindGroundSpot(transform.position, fwd, 0.85f);
             if (!bucket.ServerTakeBucket(out var t, out int n, out int cap)) return;
@@ -269,7 +277,7 @@ namespace Vineyard.Winery
         {
             if (NetworkTime.time - lastServerRequest < serverMinInterval) return;
             lastServerRequest = NetworkTime.time;
-            if (HandsOnHammer) return;
+            if (HandsOnTool) return;
             ResourceType t = bucket.Type;
             int n = bucket.Amount;
             if (bucket.ServerEmpty())

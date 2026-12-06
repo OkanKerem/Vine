@@ -22,7 +22,8 @@ namespace Vineyard.Building
             const string title = "Hammer";
             if (bucket == null) return Blocked(title, "", "");
             if (bucket.IsBusy) return Blocked(title, "Builds machines and vines", "Hands busy");
-            return Action(title, "Builds machines and vines", bucket.HasBucket ? "Swap bucket for hammer" : "Pick up");
+            string held = PlayerHands.Held(bucket);
+            return Action(title, "Builds machines and vines", held != null ? $"Swap {held.ToLowerInvariant()} for hammer" : "Pick up");
         }
 
         [Server]
@@ -33,12 +34,8 @@ namespace Vineyard.Building
             var builder = bucket.GetComponent<PlayerBuilder>();
             if (builder == null || builder.HasHammer) return null;
 
-            if (bucket.HasBucket)
-            {
-                // Single slot: the carried bucket goes down where the hammer was.
-                if (!bucket.ServerTakeBucket(out var t, out int n, out int cap)) return null;
-                WorldBucket.ServerSpawn(transform.position, transform.eulerAngles.y, t, n, cap);
-            }
+            // Single slot: the carried bucket / rod goes down where the hammer was.
+            if (!PlayerHands.ServerDropHeld(bucket, transform.position, transform.eulerAngles.y)) return null;
             builder.ServerGiveHammer();
             NetworkServer.Destroy(gameObject);
             success = true;

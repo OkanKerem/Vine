@@ -13,6 +13,10 @@ namespace Vineyard.Winery
         BottleFunnel = 30, BottleBody = 31, BottleTap = 32,
         BucketPickup = 40,
         HammerPickup = 41,
+        RodPickup = 42,
+        // 50+: leisure (fishing, the fisherman). None of them touch the bucket, and they can be used
+        // with a tool (hammer / rod) in hand.
+        FishingWater = 50, FishermanSell = 51, FishermanTalk = 52, RodRack = 54,
     }
 
     /// <summary>Anything that shows bucket contents (the carried bucket, or one standing on the ground).</summary>
@@ -77,6 +81,13 @@ namespace Vineyard.Winery
         }
 
         public static bool IsLiquid(this ResourceType t) => t == ResourceType.GrapeJuice || t == ResourceType.Wine;
+
+        /// <summary>Fishing / fisherman parts: hands-free, allowed with a tool in hand.</summary>
+        public static bool IsLeisure(this InteractionPart p) => (byte)p >= 50;
+
+        /// <summary>Things lying on the ground that go into the hand (swapping whatever is held).</summary>
+        public static bool IsPickup(this InteractionPart p) =>
+            p == InteractionPart.BucketPickup || p == InteractionPart.HammerPickup || p == InteractionPart.RodPickup;
 
         /// <summary>"8 Grapes", "10 L Wine".</summary>
         public static string Amount(this ResourceType t, int n) => t.IsLiquid() ? $"{n} L {t.Label()}" : $"{n} {t.Label()}";
