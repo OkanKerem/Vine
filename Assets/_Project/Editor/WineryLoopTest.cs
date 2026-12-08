@@ -23,11 +23,13 @@ namespace Vineyard.EditorTools
     /// Results: Logs/WineryLoopTest.txt, renders of each step: Logs/WineryTest/*.jpg
     /// </summary>
     [InitializeOnLoad]
-    public static class WineryLoopTest
+    public static partial class WineryLoopTest
     {
         const string Flag = "Vineyard.WineryLoopTest.Run";
         const string DayNightOnlyFlag = "Vineyard.WineryLoopTest.DayNightOnly";
-        static bool dayNightOnly;
+        const string TavernOnlyFlag = "Vineyard.WineryLoopTest.TavernOnly";
+        const string FestivalOnlyFlag = "Vineyard.WineryLoopTest.FestivalOnly";
+        static bool dayNightOnly, tavernOnly, festivalOnly;
         static double hostStartedAt;
         const string ScenePath = "Assets/_Project/Scenes/Village.unity";
         const string LogPath = "Logs/WineryLoopTest.txt";
@@ -42,6 +44,10 @@ namespace Vineyard.EditorTools
                     SessionState.SetBool(Flag, false);
                     dayNightOnly = SessionState.GetBool(DayNightOnlyFlag, false);
                     SessionState.SetBool(DayNightOnlyFlag, false);
+                    tavernOnly = SessionState.GetBool(TavernOnlyFlag, false);
+                    SessionState.SetBool(TavernOnlyFlag, false);
+                    festivalOnly = SessionState.GetBool(FestivalOnlyFlag, false);
+                    SessionState.SetBool(FestivalOnlyFlag, false);
                     Begin();
                 }
             };
@@ -57,6 +63,26 @@ namespace Vineyard.EditorTools
         public static string RunDayNightOnly()
         {
             SessionState.SetBool(DayNightOnlyFlag, true);
+            return Run();
+        }
+
+        /// <summary>Only the tavern section: customers at the tap, drunk villagers (fast iteration).</summary>
+        [MenuItem("Tools/Vineyard/Run Tavern Test (Play Mode)")]
+        public static void RunTavernMenu() => RunTavernOnly();
+
+        public static string RunTavernOnly()
+        {
+            SessionState.SetBool(TavernOnlyFlag, true);
+            return Run();
+        }
+
+        /// <summary>Only the Harvest Festival section: goal stages, decorations, festival night (fast iteration).</summary>
+        [MenuItem("Tools/Vineyard/Run Festival Test (Play Mode)")]
+        public static void RunFestivalMenu() => RunFestivalOnly();
+
+        public static string RunFestivalOnly()
+        {
+            SessionState.SetBool(FestivalOnlyFlag, true);
             return Run();
         }
 
@@ -81,7 +107,7 @@ namespace Vineyard.EditorTools
             log = new StringBuilder();
             pass = fail = 0;
             Directory.CreateDirectory(ShotDir);
-            Log($"Winery loop test {DateTime.Now:yyyy-MM-dd HH:mm:ss}{(dayNightOnly ? " (day / night only)" : "")}");
+            Log($"Winery loop test {DateTime.Now:yyyy-MM-dd HH:mm:ss}{(dayNightOnly ? " (day / night only)" : tavernOnly ? " (tavern only)" : festivalOnly ? " (festival only)" : "")}");
             // Pin midday so the gameplay checks and screenshots don't depend on the clock.
             Vineyard.World.DayNightCycle.OverrideTime01 = 0.5f;
             routine = Steps();
@@ -240,6 +266,16 @@ namespace Vineyard.EditorTools
                 foreach (var s in DayNightChecks()) yield return s;
                 yield break;
             }
+            if (tavernOnly)
+            {
+                foreach (var s in TavernChecks()) yield return s;
+                yield break;
+            }
+            if (festivalOnly)
+            {
+                foreach (var s in FestivalChecks()) yield return s;
+                yield break;
+            }
 
             foreach (var s in VillagerChecks()) yield return s;
 
@@ -376,10 +412,12 @@ namespace Vineyard.EditorTools
             float liquidY0 = bottle.wineLiquid.GetComponent<Renderer>().bounds.max.y;
             bool liquidVisible0 = bottle.wineLiquid.gameObject.activeInHierarchy;
             Shot("t5a_bottle_before", bottleSpot + new Vector3(-6f, 2.5f, -5f), bottle.wineLiquid.position + Vector3.up * 1.5f, 55f);
+            double moneyBeforePour = bottle.Money;
             foreach (var w in Click("Bottle: pour wine", bottleSpot, funnel, true)) yield return w;
             Check("Bucket empties", bucket.Amount == 0 && bucket.Type == ResourceType.Empty, B());
             Check("Bottle gains 10 L", bottle.Wine == 10, $"{bottle.Wine}/{bottle.capacity}");
-            Check("Team earns 1 money per litre (10 L -> 10)", System.Math.Abs(bottle.Money - 10 * bottle.moneyPerLitre) < 1e-4, $"money {bottle.Money}");
+            Check("Pouring counts the litres but does not pay (wine is sold at the tap)", System.Math.Abs(bottle.Money - moneyBeforePour) < 1e-4 && bottle.LitresPoured == 10,
+                  $"money {moneyBeforePour} -> {bottle.Money}, poured {bottle.LitresPoured} L");
             yield return 0.4f;
             Shot("t5b_bottle_pouring", bottleSpot + new Vector3(-2.5f, 1.8f, -2.5f), funnel.FeedbackPoint, 55f);
             yield return 2.5f;
@@ -639,13 +677,25 @@ namespace Vineyard.EditorTools
             float glassTop = RB(bottle.glass.transform).max.y;
             Check("Full liquid stays inside the straight part of the glass", lr.bounds.max.y < glassTop - 2.5f, $"liquid top {lr.bounds.max.y:F2}, glass top {glassTop:F2}");
 
+            foreach (var s in TavernChecks()) yield return s;
             foreach (var s in DayNightChecks()) yield return s;
+            foreach (var s in FestivalChecks()) yield return s;   // last: it leaves the square decorated
 
             Log("\nScreenshots: " + Path.GetFullPath(ShotDir));
         }
 
         // ---------------- Villagers (ambient NPCs)
         static IEnumerable<float> VillagerChecks()
+        {
+            // Plain wandering only: no customers walking to the bar, no drunk antics during these checks.
+            Vineyard.NPC.Villager.CustomersEnabled = false;
+            Vineyard.NPC.Villager.DrunkAntics = false;
+            foreach (var s in VillagerChecksInner()) yield return s;
+            Vineyard.NPC.Villager.CustomersEnabled = true;
+            Vineyard.NPC.Villager.DrunkAntics = true;
+        }
+
+        static IEnumerable<float> VillagerChecksInner()
         {
             Log("\n== Villagers");
             var vs = Vineyard.NPC.Villager.All.Where(v => v).ToList();

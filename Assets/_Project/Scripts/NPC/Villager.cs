@@ -28,7 +28,7 @@ namespace Vineyard.NPC
     /// Spawned by the host from Resources/Villager (registered in <see cref="Vineyard.Networking.GameNetworkManager"/>).
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
-    public class Villager : NetworkBehaviour
+    public partial class Villager : NetworkBehaviour
     {
         public const string ResourcePath = "Villager";
 
@@ -92,6 +92,7 @@ namespace Vineyard.NPC
             if (head) headRest = head.localRotation;
             model = transform.childCount > 0 ? transform.GetChild(0) : null;
             if (model) modelRest = model.localPosition;
+            TavernAwake();
         }
 
         void OnEnable() => All.Add(this);
@@ -116,6 +117,7 @@ namespace Vineyard.NPC
         public override void OnStartClient()
         {
             if (!isServer) agent.enabled = false;
+            VillagerBubbles.Ensure();
             ApplyLook();
             lastPos = transform.position;
         }
@@ -280,6 +282,7 @@ namespace Vineyard.NPC
                 return;
             }
             if (!agent.enabled || !agent.isOnNavMesh) return;
+            if (TavernServerUpdate()) return;   // a customer / drunk antic owns the agent (Villager.Tavern.cs)
             float now = Time.time;
 
             if (walking)
@@ -387,9 +390,10 @@ namespace Vineyard.NPC
             // Small bob on each step.
             bob = Mathf.Abs(Mathf.Sin(phase)) * 0.035f * k;
             if (model) model.localPosition = modelRest + Vector3.up * bob;
+            TavernPose(dt);   // drunk sway, glass, lying down... (Villager.Tavern.cs)
 
             // Head follows the nearest player (cosmetic, local on every client).
-            if (head)
+            if (head && !HeadBusy)
             {
                 var p = NearestPlayer(noticeDistance + 2f);
                 Quaternion target = headRest;

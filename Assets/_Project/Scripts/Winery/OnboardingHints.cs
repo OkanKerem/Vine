@@ -11,7 +11,7 @@ namespace Vineyard.Winery
     public class OnboardingHints
     {
         const string PrefPrefix = "Vineyard.Hint.";
-        static readonly string[] AllIds = { "start", "grapes", "press_handle", "press_collect", "juice", "ferment_wait", "wine" };
+        static readonly string[] AllIds = { "start", "grapes", "press_handle", "press_collect", "juice", "ferment_wait", "wine", "tap" };
 
         public const float Duration = 8f;
         const float StartDelay = 1.5f;
@@ -75,6 +75,8 @@ namespace Vineyard.Winery
                     Show("press_handle", "Grapes are in. Click the press handle to squeeze them.");
                 else if (lastType == ResourceType.GrapeJuice && recentPart == InteractionPart.FermenterInput)
                     Show("ferment_wait", "Fermenting takes a while. When the wine is ready, collect it from the tap.");
+                else if (lastType == ResourceType.Wine && recentPart == InteractionPart.BottleFunnel)
+                    Show("tap", "Villagers line up at the bottle's wine tap. Click the tap to serve them a glass: that is how the team earns money.");
             }
 
             // The player just started the press.

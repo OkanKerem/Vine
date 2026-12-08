@@ -294,7 +294,7 @@ namespace Vineyard.Dining
             }
         }
 
-        Transform Glass(int i) => glasses != null && i < glasses.Length ? glasses[i] : null;
+        Transform Glass(int i) => glasses != null && i >= 0 && i < glasses.Length ? glasses[i] : null;
 
         static Bounds Bounds(Transform t)
         {

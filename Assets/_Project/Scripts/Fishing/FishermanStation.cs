@@ -26,6 +26,25 @@ namespace Vineyard.Fishing
         [Tooltip("Price of one grilled fish for rakı-balık; the bottle's own price is added.")]
         [SyncVar] public int fishPricePerPerson = 5;
 
+        /// <summary>
+        /// Scenes set up before "Finish the rakı-balık" existed have no part for it, so the dialog button did nothing.
+        /// Adds the missing part at runtime (every peer does the same, so host and clients agree), next to the sell option.
+        /// </summary>
+        void Awake()
+        {
+            if (interactables == null || Find(InteractionPart.FishermanFinish, 0) != null) return;
+            WineryInteractable like = Find(InteractionPart.FishermanSell, 0) ?? Find(InteractionPart.FishermanTalk, 0);
+            if (like == null) return;
+            var go = new GameObject("Option_FinishRakiBalik (runtime)");
+            go.transform.SetParent(like.transform, false);
+            var wi = go.AddComponent<WineryInteractable>();
+            wi.station = this; wi.part = InteractionPart.FishermanFinish; wi.index = 0;
+            wi.highlightRenderers = new Renderer[0];
+            wi.colliders = like.colliders;
+            var list = new System.Collections.Generic.List<WineryInteractable>(interactables) { wi };
+            interactables = list.ToArray();
+        }
+
         static Player.NetworkPlayer[] players = new Player.NetworkPlayer[0];
         static float playersAt = -1f;
 
