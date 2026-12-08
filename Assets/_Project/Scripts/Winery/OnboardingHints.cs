@@ -11,7 +11,7 @@ namespace Vineyard.Winery
     public class OnboardingHints
     {
         const string PrefPrefix = "Vineyard.Hint.";
-        static readonly string[] AllIds = { "start", "grapes", "press_handle", "press_collect", "juice", "ferment_wait", "wine" };
+        static readonly string[] AllIds = { "start", "grapes", "press_handle", "press_collect", "juice", "ferment_wait", "wine", "water" };
 
         public const float Duration = 8f;
         const float StartDelay = 1.5f;

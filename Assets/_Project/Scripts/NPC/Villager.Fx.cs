@@ -25,6 +25,8 @@ namespace Vineyard.NPC
         float poseW, swimShown, hopStart = -9f, nextHop;
         GameObject cup, snack;
         LineRenderer pee;
+        VillagerPuddle puddle;
+        double puddleFor = -1;
         ParticleSystem bubbles, stars;
 
         static Material bubbleMat, starMat, peeMat;
@@ -173,9 +175,11 @@ namespace Vineyard.NPC
                     dirR = (right + fwd * 0.3f).normalized;
                     break;
                 default:
-                    armsPosed = false;
+                    // Tripping, spinning, the butterfly, hugs (Villager.Antics.cs).
+                    armsPosed = AnticPose(a, t, dt, ref rot, ref offset, ref dirL, ref dirR);
                     break;
             }
+            offset.y += HiccupLift();
 
             poseW = Mathf.MoveTowards(poseW, armsPosed ? 1f : 0f, dt * 4f);
             AimArm(armL, armLRest, armLDown, dirL, poseW);
@@ -200,6 +204,7 @@ namespace Vineyard.NPC
             }
 
             UpdatePee(near && (a == VillagerAct.Pee || a == VillagerAct.PeeOnVine), t);
+            UpdateButterfly(a == VillagerAct.Butterfly, t);
             UpdateParticles(near, lvl, a);
         }
 
@@ -358,6 +363,23 @@ namespace Vineyard.NPC
             splash.transform.position = p2 + Vector3.up * 0.02f;
             var se = splash.emission;
             se.rateOverTime = 40f;
+
+            // One puddle per go (not on a vine: that one withers instead), growing while he goes.
+            if (Act == VillagerAct.Pee)
+            {
+                if (puddleFor != actSince)
+                {
+                    puddleFor = actSince;
+                    Vector3 n = Vector3.up, at = p2;
+                    if (Physics.Raycast(p2 + Vector3.up * 0.6f, Vector3.down, out var hit, 1.5f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                    {
+                        at = hit.point;
+                        n = hit.normal;
+                    }
+                    puddle = VillagerPuddle.Spawn(at, n);
+                }
+                if (puddle) puddle.Grow(Time.deltaTime / 5f);
+            }
         }
 
         // ------------------------------------------------------------------ particles over the head
@@ -457,6 +479,11 @@ namespace Vineyard.NPC
             VillagerAct.EatGrape => "Eating your grapes!",
             VillagerAct.PeeOnVine => "Peeing on your vine!",
             VillagerAct.PassedOut => "Passed out",
+            VillagerAct.Stumble => "Tripped over nothing",
+            VillagerAct.Spin => "Spinning",
+            VillagerAct.Butterfly => "Chasing a butterfly",
+            VillagerAct.Hug => "Looking for a hug",
+            VillagerAct.ToDance => "Off to the festival",
             _ => null,
         };
 

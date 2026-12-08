@@ -27,7 +27,8 @@ namespace Vineyard.NPC
     ///         and a head that follows the nearest player.
     /// Spawned by the host from Resources/Villager (registered in <see cref="Vineyard.Networking.GameNetworkManager"/>).
     /// Drinking at the giant bottle and what drunk villagers get up to: Villager.Drinking.cs (host) and
-    /// Villager.Fx.cs (poses and effects on every client).
+    /// Villager.Fx.cs (poses and effects on every client); the extra antics (tripping, spinning, butterfly, hugs) in
+    /// Villager.Antics.cs, festival dancing in Villager.Festival.cs, speech in Villager.Speech.cs.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
     public partial class Villager : NetworkBehaviour
@@ -125,6 +126,7 @@ namespace Vineyard.NPC
         public override void OnStartClient()
         {
             if (!isServer) agent.enabled = false;
+            VillagerBubbles.Ensure();
             ApplyLook();
             lastPos = transform.position;
         }

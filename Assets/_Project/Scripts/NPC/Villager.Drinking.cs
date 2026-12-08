@@ -13,6 +13,8 @@ namespace Vineyard.NPC
     {
         Wander = 0, ToTap = 1, Drinking = 2, Run = 3, Dance = 4, Pee = 5, ToWater = 6, Swim = 7,
         ToVine = 8, EatGrape = 9, PeeOnVine = 10, PassedOut = 11,
+        // Villager.Antics.cs / Villager.Festival.cs. Append only: the value is synced.
+        Stumble = 12, Spin = 13, Butterfly = 14, Hug = 15, ToDance = 16,
     }
 
     /// <summary>
@@ -49,10 +51,15 @@ namespace Vineyard.NPC
         public float witherCooldown = 60f;
 
         [SyncVar] byte act;
+        [SyncVar] double actSince;
         [SyncVar] float litres;
         [SyncVar] float drankTonight;
 
         public VillagerAct Act => (VillagerAct)act;
+        /// <summary>Seconds since the current activity started (same on every client: poses are timed from it).</summary>
+        public float ActAge => (float)(NetworkTime.time - actSince);
+        /// <summary>Host: villagers go for drinks and get up to mischief on their own. Tests switch it off.</summary>
+        public static bool ActivitiesEnabled = true;
         /// <summary>Litres in the blood (wears off).</summary>
         public float Litres => litres;
         /// <summary>Litres drunk since the villager was last sober.</summary>
@@ -137,6 +144,7 @@ namespace Vineyard.NPC
         void SetAct(VillagerAct a, float seconds)
         {
             act = (byte)a;
+            actSince = NetworkTime.time;
             actStart = Time.time;
             actUntil = Time.time + seconds;
         }
@@ -152,6 +160,7 @@ namespace Vineyard.NPC
         void EndAct()
         {
             ReleaseTapSlot();
+            AnticsEndAct();
             act = (byte)VillagerAct.Wander;
             vineyard = null;
             if (!agent.enabled)
@@ -193,7 +202,7 @@ namespace Vineyard.NPC
                     if (walking && lvl > 0.3f)
                         agent.Move(transform.right * (Mathf.Sin(now * 2.1f + phase01 * 6.3f) * lvl * 0.9f * dt));
                 }
-                return false;
+                return AnticsWanderTick(now);   // has to pee, or trips over nothing (Villager.Antics.cs)
             }
 
             var bottle = GiantWineBottleController.Instance;
@@ -210,12 +219,12 @@ namespace Vineyard.NPC
                     Face(bottle.TapPoint);
                     if (now >= nextSip)
                     {
-                        if (!bottle.ServerSell(1, out _)) { EndAct(); break; }   // dry: off it goes
+                        if (!bottle.ServerSell(1, out _)) { EndAct(); Say(VillagerLine.NoWine); break; }   // dry: off it goes
                         litres += 1f;
                         drankTonight += 1f;
                         sipsLeft--;
                         nextSip = now + secondsPerLitre;
-                        if (sipsLeft <= 0 || litres + 1f > MaxLitres) EndAct();
+                        if (sipsLeft <= 0 || litres + 1f > MaxLitres) { EndAct(); AfterDrinking(); }
                     }
                     else if (now > actUntil) EndAct();
                     break;
@@ -265,8 +274,28 @@ namespace Vineyard.NPC
                     Swim(now);
                     break;
 
-                default:   // Dance, Pee, EatGrape, PassedOut: standing activities with a timer
-                    if (now > actUntil) EndAct();
+                case VillagerAct.Stumble:
+                case VillagerAct.Spin:
+                case VillagerAct.Butterfly:
+                case VillagerAct.Hug:
+                    AnticTick(a, now);   // Villager.Antics.cs
+                    break;
+
+                case VillagerAct.ToDance:
+                    DanceWalkTick(now);   // Villager.Festival.cs
+                    break;
+
+                case VillagerAct.Dance:
+                    if (!FestivalDanceTick() && now > actUntil) EndAct();
+                    break;
+
+                default:   // Pee, EatGrape, PassedOut: standing activities with a timer
+                    if (now > actUntil)
+                    {
+                        EndAct();
+                        if (a == VillagerAct.Pee) Say(VillagerLine.Relief);
+                        else if (a == VillagerAct.PassedOut) Say(VillagerLine.WakeUp);
+                    }
                     break;
             }
             return true;
@@ -277,9 +306,10 @@ namespace Vineyard.NPC
         /// <summary>Host: the villager finished something. Maybe a drink, maybe something silly. True if it started one.</summary>
         bool ServerTryStartActivity()
         {
+            if (!ActivitiesEnabled) return false;
             var bottle = GiantWineBottleController.Instance;
             if (bottle != null && bottle.Wine > 0 && litres + 1f <= MaxLitres
-                && Random.value < Mathf.Lerp(dayThirst, nightThirst, Evening) && TryStartDrinking(bottle))
+                && Random.value < Mathf.Lerp(dayThirst, nightThirst, Evening) * FestivalThirst(bottle) && TryStartDrinking(bottle))
                 return true;
             float lvl = DrunkLevel;
             return lvl > 0.2f && Random.value < mischief * Mathf.Clamp01(lvl * 1.4f) && TryStartMischief(lvl);
@@ -336,7 +366,9 @@ namespace Vineyard.NPC
             float wRun = lvl > 0.2f ? 1f : 0f, wDance = lvl > 0.25f ? 1.2f : 0f, wPee = lvl > 0.4f ? 0.8f : 0f;
             float wSwim = lvl > 0.5f ? 0.7f : 0f, wEat = lvl > 0.3f && canEat ? 1.1f : 0f;
             float wWither = lvl > 0.55f && canWither ? 0.9f : 0f, wOut = lvl > 0.9f ? 0.5f : 0f;
-            float r = Random.value * (wRun + wDance + wPee + wSwim + wEat + wWither + wOut);
+            // The silly ones (Villager.Antics.cs).
+            float wSpin = lvl > 0.3f ? 0.9f : 0f, wFly = lvl > 0.25f ? 0.9f : 0f, wHug = lvl > 0.3f ? 0.9f : 0f;
+            float r = Random.value * (wRun + wDance + wPee + wSwim + wEat + wWither + wSpin + wFly + wHug + wOut);
 
             if ((r -= wRun) < 0f) return TryRun();
             if ((r -= wDance) < 0f) { Stand(VillagerAct.Dance, Random.Range(6f, 11f)); return true; }
@@ -359,6 +391,9 @@ namespace Vineyard.NPC
                 nextWitherAt = now + witherCooldown;
                 return true;
             }
+            if ((r -= wSpin) < 0f) { StartSpin(); return true; }
+            if ((r -= wFly) < 0f) { StartButterfly(); return true; }
+            if ((r -= wHug) < 0f) return StartHug();
             Stand(VillagerAct.PassedOut, Random.Range(8f, 14f));
             return true;
         }

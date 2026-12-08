@@ -34,6 +34,7 @@ namespace Vineyard.Winery
         float bucketPulse, moneyPulse;
         int lastAmount = -1;
         double lastMoney = -1;
+        Text goalTitleText;   // the goal card title (festival / Grand Bottle), found once
         Camera playerCam;
         readonly OnboardingHints hints = new OnboardingHints();
         GUIStyle hintStyle, hintLabel;
@@ -123,8 +124,16 @@ namespace Vineyard.Winery
                 var canvas = ui.GetComponent<Canvas>();
                 float scale = canvas ? Mathf.Max(0.01f, canvas.scaleFactor) : 1f;
                 mrt.anchoredPosition = new Vector2(mrt.anchoredPosition.x, -Mathf.Max(20f, Vineyard.UI.ConnectionUI.PanelBottom / scale + 10f));
-                GameUI.Set(ui.goal.value, $"{bottle.Wine:N0} / {bottle.capacity:N0} L");
-                ui.goal.bar.Set(bottle.Fill);
+                // Harvest Festival goal until it is held, then the bottle level (GiantWineBottleController.Festival.cs).
+                bottle.GoalCard(out string goalTitle, out string goalValue, out float goalFill);
+                if (goalTitleText == null && ui.goal.root)
+                {
+                    var tt = ui.goal.root.transform.Find("Title");
+                    goalTitleText = tt ? tt.GetComponent<Text>() : null;
+                }
+                GameUI.Set(goalTitleText, goalTitle);
+                GameUI.Set(ui.goal.value, goalValue);
+                ui.goal.bar.Set(goalFill);
             }
 
             // Tip.
@@ -353,9 +362,10 @@ namespace Vineyard.Winery
                 Rect icon = new Rect(g.x + 16 * k, g.y + 9 * k, 22 * k, g.height - 18 * k);
                 WineUI.Icon(icon, "IconBottle");
                 float gx = icon.xMax + 12 * k, gw = g.xMax - 18 * k - gx;
-                WineUI.Text(new Rect(gx, g.y + 8 * k, gw, 24 * k), "Grand Bottle", WineUI.Ink, WineUI.Font(19), FontStyle.Bold);
-                WineUI.Text(new Rect(gx, g.y + 8 * k, gw, 24 * k), $"{bottle.Wine:N0} / {bottle.capacity:N0} L", WineUI.Wine, WineUI.Font(18), FontStyle.Bold, TextAnchor.MiddleRight);
-                WineUI.Bar(new Rect(gx, g.y + 38 * k, gw, 14 * k), bottle.Fill, wine: true);
+                bottle.GoalCard(out string goalTitle, out string goalValue, out float goalFill);
+                WineUI.Text(new Rect(gx, g.y + 8 * k, gw, 24 * k), goalTitle, WineUI.Ink, WineUI.Font(19), FontStyle.Bold);
+                WineUI.Text(new Rect(gx, g.y + 8 * k, gw, 24 * k), goalValue, WineUI.Wine, WineUI.Font(18), FontStyle.Bold, TextAnchor.MiddleRight);
+                WineUI.Bar(new Rect(gx, g.y + 38 * k, gw, 14 * k), goalFill, wine: true);
             }
 
             float now = Time.unscaledTime;

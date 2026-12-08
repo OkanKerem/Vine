@@ -10,7 +10,7 @@ namespace Vineyard.Winery
     /// at the drink's <see cref="Vineyard.Drinks.Drink.pricePerLitre"/> (<see cref="ServerSell"/>).
     /// Pouring in pays <see cref="moneyPerLitre"/> (0: only the villagers pay).
     /// </summary>
-    public class GiantWineBottleController : WineryStation
+    public partial class GiantWineBottleController : WineryStation
     {
         [Header("Tuning (upgrade-ready)")]
         [SyncVar] public int capacity = 10000;
@@ -42,6 +42,8 @@ namespace Vineyard.Winery
         [SyncVar] int wine;
         [SyncVar] double lastPourTime = -999;
         [SyncVar] double money;
+        [SyncVar] int litresPoured;
+        [SyncVar] int litresSold;
 
         public override void OnStartServer()
         {
@@ -70,6 +72,11 @@ namespace Vineyard.Winery
 
         void OnEnable() => Instance = this;
         void OnDisable() { if (Instance == this) Instance = null; }
+
+        /// <summary>Litres poured in since the game started (never goes down; the Harvest Festival goal counts these).</summary>
+        public int LitresPoured => litresPoured;
+        /// <summary>Litres the villagers bought at the tap since the game started.</summary>
+        public int LitresSold => litresSold;
 
         /// <summary>The drink in the bottle.</summary>
         public Vineyard.Drinks.Drink Contents => drink ? drink : Vineyard.Drinks.Drink.Wine;
@@ -112,6 +119,7 @@ namespace Vineyard.Winery
             int n = Mathf.Min(litres, wine);
             if (n <= 0) return false;
             wine -= n;
+            litresSold += n;
             earned = n * (double)PricePerLitre;
             money += earned;
             RpcSold(earned);
@@ -162,6 +170,7 @@ namespace Vineyard.Winery
         {
             teamMoney = money;   // the Inspector shows the live value
             Build();
+            FestivalTick();   // the Harvest Festival goal (GiantWineBottleController.Festival.cs)
             // Late joiners snap to the current level; afterwards the level eases toward the target.
             float fill = !firstFrame && VisualsHeld && Fill > shownFill ? shownFill : Fill;   // wine not poured in yet
             shownFill = firstFrame ? fill : Mathf.MoveTowards(shownFill, fill, Time.deltaTime * levelSmoothing * Mathf.Max(0.05f, Mathf.Abs(fill - shownFill) + 0.05f));
@@ -216,6 +225,7 @@ namespace Vineyard.Winery
             int n = bucket.ServerRemove(ResourceType.Wine, capacity - wine);
             if (n <= 0) return "Bottle Full";
             wine += n;
+            litresPoured += n;
             lastPourTime = Now;
             double earned = n * (double)moneyPerLitre;
             money += earned;
