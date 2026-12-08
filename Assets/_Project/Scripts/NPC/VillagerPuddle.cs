@@ -5,7 +5,7 @@ namespace Vineyard.NPC
 {
     /// <summary>
     /// A wet patch a drunk villager leaves against a wall. Local cosmetic (every client makes its own from the
-    /// synced <see cref="VillagerMood.Peeing"/> mood): grows while he goes, dries out after a minute and a half.
+    /// synced <see cref="VillagerAct.Pee"/> activity): grows while he goes, dries out after a minute and a half.
     /// </summary>
     public class VillagerPuddle : MonoBehaviour
     {

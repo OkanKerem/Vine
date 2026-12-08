@@ -14,14 +14,14 @@ namespace Vineyard.Drinks
     /// </summary>
     public class PlayerDrunk : NetworkBehaviour
     {
-        [Tooltip("Drunk points per point of a drink's strength (strength 7 → +28 of 100).")]
-        public float pointsPerStrength = 4f;
-        [Tooltip("Points that wear off per second.")]
-        public float soberPerSecond = 0.15f;
+        [Tooltip("Drunk points per point of a drink's strength (strength 7 → +24.5 of 100).")]
+        public float pointsPerStrength = 3.5f;
+        [Tooltip("Points that wear off per second (1.1 → fully drunk to sober in about a minute and a half).")]
+        public float soberPerSecond = 1.1f;
         [Tooltip("Points a plate of fish takes away.")]
         public float eatSober = 6f;
         [Tooltip("Minimum time between two sips from the bucket (s).")]
-        public float sipInterval = 0.8f;
+        public float sipInterval = 1f;
 
         [SyncVar] float drunk;
 
@@ -37,10 +37,15 @@ namespace Vineyard.Drinks
         public event Action<string, string> Drank;
 
         PlayerBucket bucket;
+        Vineyard.Player.PlayerVitals vitals;
         float soberAcc;
         double lastSip;
 
-        void Awake() => bucket = GetComponent<PlayerBucket>();
+        void Awake()
+        {
+            bucket = GetComponent<PlayerBucket>();
+            vitals = GetComponent<Vineyard.Player.PlayerVitals>();
+        }
 
         public override void OnStartLocalPlayer()
         {
@@ -54,6 +59,7 @@ namespace Vineyard.Drinks
         public string ServerDrink(Drink d, float servings = 1f)
         {
             if (d == null) return null;
+            if (vitals != null) vitals.ServerDrank(d, servings);   // before: the joy depends on how drunk you were
             drunk = Mathf.Clamp(drunk + d.drunkenness * pointsPerStrength * servings, 0f, 100f);
             soberAcc = 0f;
             string head = $"{d.TasteWord}! {d.displayName}";
@@ -64,7 +70,11 @@ namespace Vineyard.Drinks
 
         /// <summary>Host: food soaks some of it up.</summary>
         [Server]
-        public void ServerEat() => drunk = Mathf.Max(0f, drunk - eatSober);
+        public void ServerEat()
+        {
+            drunk = Mathf.Max(0f, drunk - eatSober);
+            if (vitals != null) vitals.ServerAte();
+        }
 
         [ServerCallback]
         void Update()
@@ -79,16 +89,26 @@ namespace Vineyard.Drinks
         void TargetDrank(string head, string sub) => Drank?.Invoke(head, sub);
 
         /// <summary>
-        /// Owner, while sampling movement input: from "merry" on, walking drifts sideways and comes in waves.
-        /// The host simulates the input it receives, so everyone sees the same staggering.
+        /// Owner, while sampling movement input: from "tipsy" on, walking drifts sideways and comes in waves; very drunk,
+        /// you sway on the spot even when standing still. The host simulates the input it receives, so everyone sees
+        /// the same staggering.
         /// </summary>
         public void Stagger(ref float x, ref float y)
         {
-            float l = Level;
-            if (l < 0.15f || (Mathf.Abs(x) < 0.01f && Mathf.Abs(y) < 0.01f)) return;
-            float k = (l - 0.15f) / 0.85f, t = Time.time;
-            x = Mathf.Clamp(x + (Mathf.Sin(t * 1.7f) * 0.55f + Mathf.Sin(t * 4.3f) * 0.15f) * k, -1f, 1f);
-            y *= 1f - 0.3f * k * (0.5f + 0.5f * Mathf.Sin(t * 2.3f));
+            float l = Level, t = Time.time;
+            if (l < 0.1f) return;
+            bool idle = Mathf.Abs(x) < 0.01f && Mathf.Abs(y) < 0.01f;
+            if (idle)
+            {
+                if (l < 0.6f) return;
+                float w = (l - 0.6f) / 0.4f;
+                x = Mathf.Sin(t * 0.9f) * 0.3f * w;
+                y = Mathf.Sin(t * 0.63f + 1f) * 0.18f * w;
+                return;
+            }
+            float k = (l - 0.1f) / 0.9f;
+            x = Mathf.Clamp(x + (Mathf.Sin(t * 1.7f) * 0.85f + Mathf.Sin(t * 4.3f) * 0.25f) * k, -1f, 1f);
+            y *= 1f - 0.5f * k * (0.5f + 0.5f * Mathf.Sin(t * 2.3f));
         }
 
         // ------------------------------------------------------------------ wine from the bucket ([F])

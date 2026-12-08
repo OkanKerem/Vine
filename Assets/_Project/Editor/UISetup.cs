@@ -75,17 +75,19 @@ namespace Vineyard.EditorTools
             ui.barFill = S("BarFill"); ui.barFillWine = S("BarFillWine"); ui.iconBucket = S("IconBucket");
 
             var t = root.transform;
+            BuildLids(ui, t);
             BuildHud(ui, t);
             BuildFishing(ui, t);
             BuildDialog(ui, t);
             BuildUpgrades(ui, t);
 
             string es = EnsureEventSystem();
+            string prefab = SetupPlayerPrefab();
             EditorUtility.SetDirty(ui);
             EditorSceneManager.MarkSceneDirty(scene);
 
             Directory.CreateDirectory(ReportDir);
-            string msg = $"GameUI built in '{scene.name}' ({imported}; {es}). Save the scene (Ctrl+S).";
+            string msg = $"GameUI built in '{scene.name}' ({imported}; {es}; {prefab}). Save the scene (Ctrl+S).";
             File.WriteAllText(Path.Combine(ReportDir, "report.txt"), msg + "\n");
             Selection.activeGameObject = root;
             return msg;
@@ -277,6 +279,43 @@ namespace Vineyard.EditorTools
             return new GameUI.Option { button = b, image = img, label = lab, sub = s, key = k };
         }
 
+        // ------------------------------------------------------------------ eyelids (tiredness), behind the HUD
+
+        static void BuildLids(GameUI ui, Transform root)
+        {
+            var lids = Fill("Eyelids", root);
+            ui.lids = new GameUI.LidRefs();
+            var top = Fill("Top", lids);
+            top.anchorMin = new Vector2(0, 0.7f);
+            ui.lids.top = Img(top, null, Color.white, false);
+            var bottom = Fill("Bottom", lids);
+            bottom.anchorMax = new Vector2(1, 0.25f);
+            ui.lids.bottom = Img(bottom, null, Color.white, false);
+        }
+
+        // ------------------------------------------------------------------ player prefab
+
+        const string PlayerPrefabPath = "Assets/_Project/Prefabs/NetworkPlayer.prefab";
+
+        /// <summary>Health / happiness on the player, and the drunkenness tuning (slower to get drunk, sobers faster).</summary>
+        static string SetupPlayerPrefab()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath) == null) return "player prefab not found";
+            using (var scope = new PrefabUtility.EditPrefabContentsScope(PlayerPrefabPath))
+            {
+                var root = scope.prefabContentsRoot;
+                if (!root.GetComponent<Vineyard.Player.PlayerVitals>()) root.AddComponent<Vineyard.Player.PlayerVitals>();
+                var drunk = root.GetComponent<Vineyard.Drinks.PlayerDrunk>();
+                if (drunk)
+                {
+                    drunk.pointsPerStrength = 3.5f;
+                    drunk.soberPerSecond = 1.1f;
+                    drunk.sipInterval = 1f;
+                }
+            }
+            return "player prefab: PlayerVitals, drunk tuning";
+        }
+
         // ------------------------------------------------------------------ HUD
 
         static void BuildHud(GameUI ui, Transform root)
@@ -290,23 +329,24 @@ namespace Vineyard.EditorTools
             chOutline.effectColor = new Color(0, 0, 0, 0.45f);
 
             // Interaction prompt + machine-upgrade chip, stacked under the crosshair.
-            var stack = R("PromptStack", hud, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, -30), new Vector2(440, 0));
-            Column(stack, 0, 0, 0, 0, 6);
+            // No panel: shadowed light text under the crosshair, as wide as the text.
+            var stack = R("PromptStack", hud, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, -28), new Vector2(440, 0));
+            Column(stack, 0, 0, 0, 0, 5).childForceExpandWidth = false;
             FitHeight(stack);
 
             var pr = R("Prompt", stack, Vector2.zero, new Vector2(0.5f, 1), Vector2.zero, Vector2.zero);
-            CardShadow(Img(pr, S("BtnCream")));
-            Column(pr, 20, 20, 12, 12, 2);
+            Column(pr, 4, 4, 0, 2, 0);
             var p = ui.prompt = new GameUI.PromptRefs { root = pr.gameObject };
-            p.title = Txt(pr, "Title", "Wine Press", 24, WineUI.Ink, TextAnchor.MiddleCenter, FontStyle.Bold, R("Title", pr, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
-            p.action = Txt(pr, "Action", $"<color=#{GameUI.Hex(WineUI.Wine)}><b>[LMB]</b></color>  Pour grapes", 20, WineUI.Ink, TextAnchor.MiddleCenter, FontStyle.Normal, R("Action", pr, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
-            p.status = Txt(pr, "Status", "12 / 20 kg", 17, WineUI.InkSoft, TextAnchor.MiddleCenter, FontStyle.Normal, R("Status", pr, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
+            p.title = Txt(pr, "Title", "Wine Press", 17, new Color(0.95f, 0.93f, 0.88f, 0.85f), TextAnchor.MiddleCenter, FontStyle.Bold, R("Title", pr, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
+            p.action = Txt(pr, "Action", "<color=#FFD98A><b>[LMB]</b></color>  Pour grapes", 19, new Color(0.98f, 0.96f, 0.92f), TextAnchor.MiddleCenter, FontStyle.Normal, R("Action", pr, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
+            p.status = Txt(pr, "Status", "12 / 20 kg", 15, new Color(0.9f, 0.88f, 0.82f, 0.85f), TextAnchor.MiddleCenter, FontStyle.Normal, R("Status", pr, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
+            Shadowed(p.title, 0.75f); Shadowed(p.action, 0.8f); Shadowed(p.status, 0.75f);
             var barHolder = R("BarRow", pr, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
-            Layout(barHolder, 22);
-            p.bar = Bar(barHolder, "Bar", Fill("Bar", barHolder, 14, 3, 14, 5));
+            Layout(barHolder, 15, 170);
+            p.bar = Bar(barHolder, "Bar", Fill("Bar", barHolder, 0, 2, 0, 3));
 
             var chip = R("UpgradeChip", stack, Vector2.zero, new Vector2(0.5f, 1), Vector2.zero, Vector2.zero);
-            Layout(chip, 70);
+            Layout(chip, 70, 300);
             CardShadow(Img(chip, S("BtnCream")));
             var c = ui.chip = new GameUI.ChipRefs { root = chip.gameObject };
             var hold = Fill("Hold", chip, 8, 6, 8, 6);
@@ -367,17 +407,24 @@ namespace Vineyard.EditorTools
             ui.fishBag.value = Txt(bagHead, "Value", "worth 24", 18, WineUI.Wine, TextAnchor.MiddleRight, FontStyle.Bold);
             ui.fishBag.list = Txt(bag, "List", "2× Trout\n1× Sea Bass", 17, WineUI.InkSoft, TextAnchor.UpperLeft, FontStyle.Normal, R("List", bag, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero));
 
-            // What's in hand (bottom-left).
-            var hand = R("Hand", hud, Vector2.zero, Vector2.zero, new Vector2(20, 20), new Vector2(350, 100));
-            CardShadow(Img(hand, S("BtnCream")));
+            // What's in hand (bottom-right): just the item's picture, a thin fill line under a bucket.
+            var hand = R("Hand", hud, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-24, 20), new Vector2(92, 102));
             ui.hand = new GameUI.HandRefs { root = hand.gameObject };
-            var hi = R("Icon", hand, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -10), new Vector2(56, 56));
+            var hi = R("Icon", hand, new Vector2(0.5f, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(88, 88));
             ui.hand.icon = Img(hi, S("IconBucket"), null, false);
-            ui.hand.name = Txt(hand, "Name", "Wine", 22, WineUI.Wine, TextAnchor.MiddleLeft, FontStyle.Bold, Row("Name", hand, 10, 28, 86, 18));
-            ui.hand.amount = Txt(hand, "Amount", "8 / 20 L", 19, WineUI.Ink, TextAnchor.MiddleRight, FontStyle.Bold, Row("Amount", hand, 10, 28, 86, 18));
-            ui.hand.bar = Bar(hand, "Bar", Row("Bar", hand, 44, 14, 86, 18), wine: true);
-            ui.hand.detail = Txt(hand, "Detail", "Click the stream to fish", 17, WineUI.InkSoft, TextAnchor.MiddleLeft, FontStyle.Normal, Row("Detail", hand, 38, 24, 86, 14));
-            ui.hand.keys = Txt(hand, "Keys", "<b>[F]</b> Drink    <b>[G]</b> Empty    <b>[Q]</b> Put down", 17, WineUI.InkSoft, TextAnchor.MiddleLeft, FontStyle.Normal, Row("Keys", hand, 70, 24, 18, 14));
+            var iconShadow = hi.gameObject.AddComponent<Shadow>();
+            iconShadow.effectColor = new Color(0, 0, 0, 0.45f);
+            iconShadow.effectDistance = new Vector2(2, -3);
+            ui.hand.bar = Bar(hand, "Bar", R("Bar", hand, new Vector2(0.5f, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(76, 10)), wine: true);
+
+            // Health and happiness (bottom-left): an icon and a bar each, on a small card.
+            var vit = R("Vitals", hud, Vector2.zero, Vector2.zero, new Vector2(20, 20), new Vector2(286, 0));
+            CardShadow(Img(vit, S("BtnCream")));
+            Column(vit, 16, 18, 11, 12, 6, TextAnchor.UpperLeft);
+            FitHeight(vit);
+            ui.vitals = new GameUI.VitalsRefs { root = vit.gameObject };
+            ui.vitals.health = VitalRow(vit, "Health", "\u2665", new Color(0.86f, 0.25f, 0.27f), "BarFillWine", out ui.vitals.healthIcon);
+            ui.vitals.happiness = VitalRow(vit, "Happiness", "\u263A", new Color(0.95f, 0.78f, 0.3f), "BarFill", out ui.vitals.happinessIcon);
 
             // One-time tip (top-centre).
             var tip = R("Tip", hud, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(580, 0));
@@ -410,12 +457,34 @@ namespace Vineyard.EditorTools
             ui.drinkToast = Toast(hud, "DrinkToast", -324, "Delicious! Rakı", "Tipsy");
             ui.fishBanner = Toast(hud, "FishBanner", -260, "You caught a Trout!", "+5 when sold");
 
+            // Over the villager being looked at: name, drink, how drunk, what it's up to (no panel, shadowed text).
+            var vt = R("VillagerTag", hud, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(360, 86));
+            ui.villagerTag = new GameUI.VillagerTagRefs { root = vt };
+            ui.villagerTag.name = Txt(vt, "Name", "Hasan Amca", 21, new Color(0.98f, 0.96f, 0.92f), TextAnchor.MiddleCenter, FontStyle.Bold, Row("Name", vt, 0, 26));
+            ui.villagerTag.info = Txt(vt, "Info", "<b>2.5</b> / 4 L Köpek Öldüren  ·  Merry", 16, new Color(0.92f, 0.9f, 0.85f), TextAnchor.MiddleCenter, FontStyle.Normal, Row("Info", vt, 26, 22));
+            ui.villagerTag.bar = Bar(vt, "Bar", R("Bar", vt, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -52), new Vector2(150, 9)), wine: true);
+            ui.villagerTag.act = Txt(vt, "Act", "Dancing", 16, new Color(1f, 0.86f, 0.55f), TextAnchor.MiddleCenter, FontStyle.Bold, Row("Act", vt, 64, 22));
+            Shadowed(ui.villagerTag.name, 0.8f); Shadowed(ui.villagerTag.info, 0.8f); Shadowed(ui.villagerTag.act, 0.8f);
+
             // "He's playing in your ear" (clarinet player).
             var ear = R("EarNote", hud, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(400, 70));
             CardShadow(Img(ear, S("BtnCream")));
             ui.earNote = new GameUI.NoteRefs { root = ear.gameObject };
             ui.earNote.title = Txt(ear, "Title", "♪  He's playing in your ear!  ♫", 20, WineUI.Wine, TextAnchor.MiddleCenter, FontStyle.Bold, Row("Title", ear, 10, 28, 16, 16));
             ui.earNote.sub = Txt(ear, "Sub", "18 s · click him to stop", 16, WineUI.InkSoft, TextAnchor.MiddleCenter, FontStyle.Normal, Row("Sub", ear, 38, 22, 16, 16));
+        }
+
+        /// <summary>One vitals line: a glyph (shadowed) and a bar.</summary>
+        static GameUI.Bar VitalRow(Transform parent, string name, string glyph, Color glyphColor, string fill, out Graphic icon)
+        {
+            var row = R(name, parent, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+            Layout(row, 26);
+            var glyphText = Txt(row, "Icon", glyph, 26, glyphColor, TextAnchor.MiddleCenter, FontStyle.Bold, R("Icon", row, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(28, 30)));
+            Shadowed(glyphText, 0.7f);
+            icon = glyphText;
+            var bar = Bar(row, "Bar", R("Bar", row, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(36, 0), new Vector2(200, 14)));
+            bar.fill.sprite = S(fill);
+            return bar;
         }
 
         static GameUI.ToastRefs Toast(Transform parent, string name, float y, string title, string sub)
@@ -558,7 +627,7 @@ namespace Vineyard.EditorTools
             var foot = R("Footer", win, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
             Layout(foot, 34);
             u.footer = Txt(foot, "Text", "Paid from the team money. Every player gets them.", 18, WineUI.InkSoft, TextAnchor.MiddleLeft, FontStyle.Normal, Fill("Text", foot, 8, 0, 290, 0));
-            u.hint = Txt(foot, "Hint", $"<b>[1] [2] [3]</b> buy    <b>[Tab]</b> close", 17, WineUI.InkSoft, TextAnchor.MiddleRight, FontStyle.Normal, Fill("Hint", foot, 0, 0, 60, 0));
+            u.hint = Txt(foot, "Hint", $"<b>[1]–[4]</b> buy    <b>[Tab]</b> close", 17, WineUI.InkSoft, TextAnchor.MiddleRight, FontStyle.Normal, Fill("Hint", foot, 0, 0, 60, 0));
         }
 
         // ------------------------------------------------------------------ input

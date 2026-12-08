@@ -12,7 +12,8 @@ namespace Vineyard.Drinks
     /// <see cref="PlayerDrunk.Level"/> smoothly:
     ///  * a high-priority global post-processing volume (wavy lens distortion, colour fringes, vignette, motion blur,
     ///    a little extra saturation) whose weight is the drunk level, so sober = the village's own look;
-    ///  * the camera rolls and sways, the field of view breathes;
+    ///  * the camera rolls and sways, the field of view breathes, and now and then a dizzy
+    ///    spell turns the world for a few seconds;
     ///  * a meter under the money panel and a toast when a drink goes down ("Delicious! Rakı").
     /// Staggering while walking is <see cref="PlayerDrunk.Stagger"/> (input, so the host sees it too).
     /// </summary>
@@ -30,7 +31,8 @@ namespace Vineyard.Drinks
         Vignette vignette;
         MotionBlur blur;
         ColorAdjustments colour;
-        float shown, baseFov = -1f, hiccupAt = -99f, nextHiccup;
+        float shown, baseFov = -1f, hiccupAt = -99f, nextHiccup, spellAt = -99f, nextSpell, spellDir = 1f;
+        const float SpellLength = 3f;
         string toast, toastSub;
         float toastAt = -99f;
 
@@ -53,16 +55,18 @@ namespace Vineyard.Drinks
             // Only the parameters set below are overridden: the volume blends from the village's values to these.
             lens = profile.Add<LensDistortion>(false);
             lens.intensity.overrideState = true;
-            lens.scale.Override(0.96f);
+            lens.scale.Override(0.92f);
+            lens.xMultiplier.overrideState = true;
+            lens.yMultiplier.overrideState = true;
             fringe = profile.Add<ChromaticAberration>(false);
             fringe.intensity.Override(1f);
             vignette = profile.Add<Vignette>(false);
-            vignette.intensity.Override(0.42f);
-            vignette.smoothness.Override(0.6f);
+            vignette.intensity.Override(0.5f);
+            vignette.smoothness.Override(0.65f);
             blur = profile.Add<MotionBlur>(false);
-            blur.intensity.Override(0.55f);
+            blur.intensity.Override(0.85f);
             colour = profile.Add<ColorAdjustments>(false);
-            colour.saturation.Override(28f);
+            colour.saturation.Override(35f);
 
             var go = new GameObject("DrunkVolume (local)");
             go.transform.SetParent(transform, false);
@@ -92,23 +96,34 @@ namespace Vineyard.Drinks
             PushUI();
             float dt = Time.deltaTime, t = Time.time;
             float target = drunk.Level;
-            // Kicks in quickly after a drink, wears off slowly.
-            shown = Mathf.MoveTowards(shown, target, dt * (target > shown ? 0.35f : 0.05f));
-            float s = shown;
+            // Kicks in quickly after a drink, wears off with the level itself.
+            shown = Mathf.MoveTowards(shown, target, dt * (target > shown ? 0.35f : 0.12f));
+            // Felt early: even a little drink shows, being drunk is a lot.
+            float s = 1f - (1f - shown) * (1f - shown);
+
+            // Dizzy spells: every so often the world turns for a few seconds.
+            if (s > 0.3f && t > nextSpell)
+            {
+                if (nextSpell > 0f) { spellAt = t; spellDir = Random.value < 0.5f ? -1f : 1f; }
+                nextSpell = t + SpellLength + Random.Range(6f, 14f) * (1.3f - s);
+            }
+            float spell = t - spellAt < SpellLength ? Mathf.Sin(Mathf.PI * (t - spellAt) / SpellLength) * s : 0f;
 
             if (volume)
             {
                 volume.weight = s;
                 volume.enabled = s > 0.002f;
-                lens.intensity.value = Mathf.Sin(t * 1.25f) * 0.38f + Mathf.Sin(t * 0.47f) * 0.12f;
-                fringe.intensity.value = 0.55f + 0.45f * Mathf.Sin(t * 2.1f);
+                lens.intensity.value = Mathf.Sin(t * 1.25f) * 0.5f + Mathf.Sin(t * 0.47f) * 0.2f + spell * 0.25f;
+                lens.xMultiplier.value = 0.75f + 0.25f * Mathf.Sin(t * 0.7f);
+                lens.yMultiplier.value = 0.75f + 0.25f * Mathf.Cos(t * 0.55f);
+                fringe.intensity.value = 0.6f + 0.4f * Mathf.Sin(t * 2.1f);
             }
 
             var cam = player.playerCamera;
             if (cam != null)
             {
                 if (baseFov < 0f) baseFov = cam.fieldOfView;
-                cam.fieldOfView = baseFov + Mathf.Sin(t * 1.1f) * 4f * s;
+                cam.fieldOfView = baseFov + (Mathf.Sin(t * 1.1f) * 7f + spell * 8f) * s;
             }
 
             // Hiccups once properly drunk: a little jolt of the view.
@@ -121,10 +136,10 @@ namespace Vineyard.Drinks
 
             if (player.cameraRoot && s > 0.002f)
             {
-                float k = Mathf.Pow(s, 1.2f);
-                float roll = (Mathf.Sin(t * 0.73f) * 6f + Mathf.Sin(t * 1.9f) * 1.5f) * k;
-                float yawSway = (Mathf.Sin(t * 0.51f) * 4f + Mathf.Sin(t * 1.37f) * 1f) * k;
-                float pitchSway = (Mathf.Sin(t * 0.83f + 1f) * 2.5f) * k - hic * 4f;
+                float k = Mathf.Pow(s, 1.1f);
+                float roll = (Mathf.Sin(t * 0.73f) * 11f + Mathf.Sin(t * 1.9f) * 2.5f) * k + spell * spellDir * 22f;
+                float yawSway = (Mathf.Sin(t * 0.51f) * 8f + Mathf.Sin(t * 1.37f) * 2f) * k + spell * spellDir * 14f;
+                float pitchSway = (Mathf.Sin(t * 0.83f + 1f) * 5f + Mathf.Sin(t * 2.6f) * 1f) * k - hic * 6f;
                 player.cameraRoot.localRotation *= Quaternion.Euler(pitchSway, yawSway, roll);
             }
         }

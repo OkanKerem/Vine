@@ -1,32 +1,34 @@
+using Mirror;
 using UnityEngine;
 using UnityEngine.AI;
-using Mirror;
 
 namespace Vineyard.NPC
 {
     /// <summary>
-    /// Drunk antics (part of <see cref="Villager"/>): the silly half of being drunk.
+    /// The extra-silly drunk antics (part of <see cref="Villager"/>), on top of the activities in Villager.Drinking.cs.
     ///
-    /// Host: drunk walking zigzags and lurches (stop, burst, sideways stagger) instead of just being slower.
-    ///       Now and then a drunk villager trips mid-walk and lands on his face, spins like a helicopter until he
-    ///       falls over, chases an imaginary butterfly, or walks up to someone (a player first) and hugs them.
-    ///       About one glass in five (<see cref="PeeChance"/>) leaves him needing to pee: a few seconds later he
-    ///       hurries to the nearest wall, whatever else he was doing.
-    /// All:  every pose is built from the synced mood / mood time / moodThere / drunk level, so clients only animate.
+    /// Host: a drunk villager walking about now and then trips over nothing and lands on his face
+    ///       (<see cref="VillagerAct.Stumble"/>). When idle he may spin like a helicopter until he falls over
+    ///       (<see cref="VillagerAct.Spin"/>), chase an imaginary butterfly (<see cref="VillagerAct.Butterfly"/>) or walk
+    ///       up to someone, a player first, and hug them (<see cref="VillagerAct.Hug"/>). About one round of drinks in
+    ///       five (<see cref="PeeChance"/>) leaves him needing to pee a few seconds later, whatever he is doing.
+    /// All:  the poses are built in <see cref="AnticPose"/> from the synced activity and its age, so clients only animate.
     /// </summary>
     public partial class Villager
     {
-        /// <summary>Host: share of finished glasses after which the villager has to pee. Tests set 0 or 1.</summary>
+        /// <summary>Host: share of finished rounds at the tap after which the villager has to pee. Tests set 0 or 1.</summary>
         public static float PeeChance = 0.2f;
 
         const float StumbleSeconds = 3.4f, SpinSeconds = 4.5f, ButterflySeconds = 7f, HugSeconds = 5f, HugGiveUp = 16f;
         /// <summary>Seconds on the face after a trip (getting up takes the rest of <see cref="StumbleSeconds"/>).</summary>
         const float PlantUntil = 2.5f;
 
+        /// <summary>Hug: standing in the hug (false while walking up to them).</summary>
+        [SyncVar] bool actThere;
+
         // host
         bool mustPee, saidOops;
-        float peeAt, lurchUntil, nextLurchAt, lurchSide, repathAt, hugEnd;
-        bool lurchFreeze;
+        float peeAt, nextTripCheck, repathAt, hugEnd;
         Vector3 stumbleDir;
         Transform hugTarget;
         Villager hugVillager;
@@ -39,18 +41,62 @@ namespace Vineyard.NPC
 
         static void AnticsResetStatics() => PeeChance = 0.2f;
 
-        /// <summary>Host: this villager will hurry off to pee soon (rolled per finished glass).</summary>
+        /// <summary>Standing at the one being hugged.</summary>
+        public bool ActThere => actThere;
+        /// <summary>Host: this villager will hurry off to pee soon (rolled per finished round of drinks).</summary>
         public bool ServerMustPee => mustPee;
 
-        /// <summary>Host: apply one finished glass right now, like the end of <see cref="VillagerMood.Drinking"/> (tests).</summary>
-        [Server]
-        public void ServerDrinkUp() => FinishGlass();
+        // ------------------------------------------------------------------ host: test hooks
 
-        void FinishGlass()
+        /// <summary>Host: set how drunk the villager is (0..1) directly (tests).</summary>
+        [Server]
+        public void ServerSetDrunk(float level)
         {
-            drunkTrue = Mathf.Clamp01(drunkTrue + DrunkPerGlass * Random.Range(0.85f, 1.15f));
-            drunk = Quantize(drunkTrue);
-            nextAnticAt = Time.time + Random.Range(2f, 5f);
+            litres = Mathf.Clamp01(level) * Tolerance;
+            drankTonight = Mathf.Max(drankTonight, litres);
+        }
+
+        /// <summary>Host: one litre down the hatch right now, like the end of a round at the tap (tests).</summary>
+        [Server]
+        public void ServerDrinkUp()
+        {
+            litres += 1f;
+            drankTonight += 1f;
+            AfterDrinking();
+        }
+
+        /// <summary>Host: go for a drink at the tap now, as if thirsty (tests). False if there is no free spot or no wine.</summary>
+        [Server]
+        public bool ServerGoForDrink()
+        {
+            var bottle = Vineyard.Winery.GiantWineBottleController.Instance;
+            return Act == VillagerAct.Wander && !stationary && bottle != null && bottle.Wine > 0 && TryStartDrinking(bottle);
+        }
+
+        /// <summary>Host: start an activity now (tests). Only from <see cref="VillagerAct.Wander"/>.</summary>
+        [Server]
+        public bool ServerStartAntic(VillagerAct a)
+        {
+            if (Act != VillagerAct.Wander || stationary || !agent.enabled || !agent.isOnNavMesh) return false;
+            switch (a)
+            {
+                case VillagerAct.Stumble: StartStumble(); return true;
+                case VillagerAct.Spin: StartSpin(); return true;
+                case VillagerAct.Butterfly: StartButterfly(); return true;
+                case VillagerAct.Hug: return StartHug();
+                case VillagerAct.Pee: StartPee(); return true;
+                case VillagerAct.Dance: Stand(VillagerAct.Dance, Random.Range(6f, 11f)); return true;
+                case VillagerAct.PassedOut: Stand(VillagerAct.PassedOut, Random.Range(8f, 14f)); return true;
+            }
+            return false;
+        }
+
+        // ------------------------------------------------------------------ host: hooks from Villager.Drinking.cs
+
+        /// <summary>A round at the tap is over: cheers (or hic), and maybe he will need to pee soon.</summary>
+        void AfterDrinking()
+        {
+            Say(DrunkLevel > 0.45f ? VillagerLine.Hic : VillagerLine.Cheers);
             if (!mustPee && Random.value < PeeChance)
             {
                 mustPee = true;
@@ -58,115 +104,112 @@ namespace Vineyard.NPC
             }
         }
 
-        // ------------------------------------------------------------------ host: walking and picking antics
-
-        /// <summary>Host: speed factor for the drunk walk; also pushes the agent sideways (zigzag, lurches).</summary>
-        float DrunkGait()
+        /// <summary>Whatever ended, the antic state goes with it.</summary>
+        void AnticsEndAct()
         {
-            if (drunkTrue <= 0.2f || !agent.hasPath || agent.isStopped) return 1f;
-            float now = Time.time, dt = Time.deltaTime;
-            // Wide zigzag.
-            agent.Move(transform.right * Mathf.Sin(now * 2.1f + seed % 17) * drunkTrue * 1.8f * dt);
-            if (drunkTrue < 0.3f) return 1f;
-            // Every couple of seconds: freeze (wobbles on the spot) or lurch off sideways.
-            if (now >= nextLurchAt)
-            {
-                lurchUntil = now + Random.Range(0.35f, 0.75f);
-                nextLurchAt = lurchUntil + Random.Range(1.2f, 3f) * (1.4f - drunkTrue);
-                lurchFreeze = Random.value < 0.45f;
-                lurchSide = Random.value < 0.5f ? -1f : 1f;
-            }
-            if (now >= lurchUntil) return 1f;
-            if (lurchFreeze) return 0.08f;
-            agent.Move(transform.right * lurchSide * 1.6f * drunkTrue * dt);
-            return 1.8f;
+            actThere = false;
+            hugTarget = null;
+            hugVillager = null;
+            festivalDancer = false;
+            if (agent.enabled && agent.isOnNavMesh) agent.isStopped = false;
         }
 
-        /// <summary>Host, while wandering: true if an antic took over the agent.</summary>
-        bool WanderAntics(float now)
+        /// <summary>Host, every frame while wandering: true if an antic took over.</summary>
+        bool AnticsWanderTick(float now)
         {
+            if (!ActivitiesEnabled || stationary) return false;
             if (mustPee && now >= peeAt)
             {
                 StartPee();
-                RpcSay(VillagerLine.MustPee, (byte)Random.Range(0, 8));
+                Say(VillagerLine.MustPee);
                 return true;
             }
-            if (drunkTrue < 0.2f || now < nextAnticAt) return false;
-            if (walking)
+            // Trips over nothing now and then while walking (checked twice a second).
+            float lvl = DrunkLevel;
+            if (!walking || lvl < 0.3f || now < nextTripCheck) return false;
+            nextTripCheck = now + 0.5f;
+            if (Random.value < (0.05f + 0.15f * lvl) * 0.5f)
             {
-                // Trips over nothing now and then.
-                if (drunkTrue > 0.3f && Random.value < (0.1f + 0.3f * drunkTrue) * Time.deltaTime)
-                {
-                    StartStumble();
-                    return true;
-                }
-                return false;
+                StartStumble();
+                return true;
             }
-            return TryAntic();
+            return false;
         }
 
-        bool TryAntic()
+        void StartPee()
         {
-            nextAnticAt = Time.time + Random.Range(3.5f, 7f);
-            if (Random.value > 0.35f + drunkTrue * 0.6f) return false;
-            if (drunkTrue >= 0.75f && Random.value < 0.25f) { SetMood(VillagerMood.PassedOut); return true; }
-            float r = Random.value;
-            if (r < 0.2f) SetMood(VillagerMood.Singing);
-            else if (r < 0.42f) StartSpin();
-            else if (r < 0.62f) StartButterfly();
-            else if (r < 0.85f && StartHug()) { }
-            else { RpcSay(VillagerLine.Hic, (byte)Random.Range(0, 8)); return false; }
-            return true;
+            mustPee = false;
+            transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);   // turns his back on someone
+            Stand(VillagerAct.Pee, Random.Range(4f, 6f));
+        }
+
+        /// <summary>Host, every frame for the four antics.</summary>
+        void AnticTick(VillagerAct a, float now)
+        {
+            switch (a)
+            {
+                case VillagerAct.Stumble: StumbleTick(); break;
+                case VillagerAct.Spin: SpinTick(); break;
+                case VillagerAct.Butterfly: ButterflyTick(now); break;
+                case VillagerAct.Hug: HugTick(now); break;
+            }
         }
 
         // ------------------------------------------------------------------ host: the antics
 
         void StartStumble()
         {
-            SetMood(VillagerMood.Stumble);
+            if (agent.isOnNavMesh) agent.ResetPath();
+            walking = false;
             stumbleDir = transform.forward;
             saidOops = false;
-            nextAnticAt = Time.time + StumbleSeconds + Random.Range(3f, 6f);
+            SetAct(VillagerAct.Stumble, StumbleSeconds);
         }
 
-        void StumbleUpdate()
+        void StumbleTick()
         {
-            float age = (float)(NetworkTime.time - moodSince);
-            if (age < 0.35f) agent.Move(stumbleDir * 2.4f * Time.deltaTime);   // the lurch forward before the fall
+            float age = ActAge;
+            if (agent.enabled && agent.isOnNavMesh)
+            {
+                if (age < 0.35f) agent.Move(stumbleDir * 2.4f * Time.deltaTime);   // the lurch forward before the fall
+                else if (!agent.isStopped) { agent.isStopped = true; agent.velocity = Vector3.zero; }   // nobody shoves him around
+            }
             if (!saidOops && age >= PlantUntil)
             {
                 saidOops = true;
-                RpcSay(VillagerLine.Oops, (byte)Random.Range(0, 8));
+                Say(VillagerLine.Oops);
             }
-            if (age >= StumbleSeconds) SetMood(VillagerMood.Wander);
+            if (Time.time > actUntil) EndAct();
         }
 
-        void StartSpin() => SetMood(VillagerMood.Spinning);
+        void StartSpin() => Stand(VillagerAct.Spin, SpinSeconds);
 
-        void SpinUpdate()
+        void SpinTick()
         {
-            if (NetworkTime.time - moodSince < SpinSeconds) return;
+            if (Time.time <= actUntil) return;
+            Say(VillagerLine.Dizzy);
             // Dizzy: more often than not straight onto his face.
             if (Random.value < 0.55f) StartStumble();
-            else SetMood(VillagerMood.Wander);
-            RpcSay(VillagerLine.Dizzy, (byte)Random.Range(0, 8));
+            else EndAct();
         }
 
         void StartButterfly()
         {
-            SetMood(VillagerMood.Butterfly);
+            walking = false;
             repathAt = 0f;
-            RpcSay(VillagerLine.ButterflyChase, (byte)Random.Range(0, 8));
+            SetAct(VillagerAct.Butterfly, ButterflySeconds);
+            Say(VillagerLine.ButterflyChase);
         }
 
-        void ButterflyUpdate(float now)
+        void ButterflyTick(float now)
         {
-            if (NetworkTime.time - moodSince >= ButterflySeconds)
+            if (now > actUntil)
             {
-                SetMood(VillagerMood.Wander);
-                RpcSay(VillagerLine.Hic, (byte)Random.Range(0, 8));
+                EndAct();
+                Say(VillagerLine.Hic);
                 return;
             }
+            if (!agent.enabled || !agent.isOnNavMesh) { EndAct(); return; }
             agent.speed = walkSpeed * 2.1f;
             if (now < repathAt) return;
             repathAt = now + Random.Range(0.6f, 1.2f);
@@ -176,7 +219,7 @@ namespace Vineyard.NPC
                 agent.SetDestination(hit.position);
         }
 
-        /// <summary>Picks someone to hug: a player close by first, else the nearest free villager.</summary>
+        /// <summary>Picks someone to hug: a player close by first, else the nearest wandering villager.</summary>
         bool StartHug()
         {
             Transform target = null;
@@ -188,41 +231,42 @@ namespace Vineyard.NPC
                 float best = 15f * 15f;
                 foreach (var v in All)
                 {
-                    if (v == null || v == this || v.stationary || v.Mood != VillagerMood.Wander) continue;
+                    if (v == null || v == this || v.stationary || v.Act != VillagerAct.Wander) continue;
                     float sq = (v.transform.position - transform.position).sqrMagnitude;
                     if (sq < best) { best = sq; tv = v; }
                 }
-                if (tv != null) target = tv.transform;
-                else target = player;
+                target = tv != null ? tv.transform : player;
             }
-            if (target == null) return false;
-            SetMood(VillagerMood.Hugging);
+            if (target == null || !agent.enabled || !agent.isOnNavMesh) return false;
+            walking = false;
+            SetAct(VillagerAct.Hug, HugGiveUp);
             hugTarget = target;
             hugVillager = tv;
+            actThere = false;
             repathAt = 0f;
-            RpcSay(VillagerLine.Hug, (byte)Random.Range(0, 8));
+            Say(VillagerLine.Hug);
             return true;
         }
 
-        void HugUpdate(float now)
+        void HugTick(float now)
         {
-            bool targetBusy = hugVillager != null && hugVillager.Mood != VillagerMood.Wander;
-            if (hugTarget == null || targetBusy || NetworkTime.time - moodSince > HugGiveUp)
+            bool targetBusy = hugVillager != null && hugVillager.Act != VillagerAct.Wander;
+            if (hugTarget == null || targetBusy || (!actThere && now > actUntil) || !agent.enabled || !agent.isOnNavMesh)
             {
-                SetMood(VillagerMood.Wander);
+                EndAct();
                 return;
             }
             Vector3 to = Flat(hugTarget.position - transform.position);
             float d = to.magnitude;
-            if (!moodThere)
+            if (!actThere)
             {
-                agent.speed *= 1.3f;   // eager
+                agent.speed = walkSpeed * 1.3f;   // eager
                 if (d < 1.0f)
                 {
                     agent.ResetPath();
-                    moodThere = true;
+                    actThere = true;
                     hugEnd = now + HugSeconds;
-                    if (hugVillager != null) hugVillager.RpcSay(VillagerLine.Hugged, (byte)Random.Range(0, 8));
+                    if (hugVillager != null) hugVillager.Say(VillagerLine.Hugged);
                 }
                 else if (now >= repathAt)
                 {
@@ -232,13 +276,13 @@ namespace Vineyard.NPC
                 }
                 return;
             }
-            Face(to);
+            Face(hugTarget.position);
             if (hugVillager != null) hugVillager.HeldInHug(transform.position);
-            if (d > 1.9f) { moodThere = false; repathAt = 0f; }   // they walked off: after them
+            if (d > 1.9f) { actThere = false; repathAt = 0f; actUntil = now + HugGiveUp; }   // they walked off: after them
             else if (now >= hugEnd)
             {
-                SetMood(VillagerMood.Wander);
-                RpcSay(VillagerLine.Hic, (byte)Random.Range(0, 8));
+                EndAct();
+                Say(VillagerLine.Hic);
             }
         }
 
@@ -248,18 +292,101 @@ namespace Vineyard.NPC
             walking = false;
             if (agent.enabled && agent.isOnNavMesh && agent.hasPath) agent.ResetPath();
             idleUntil = Mathf.Max(idleUntil, Time.time + 1.5f);
-            Face(from - transform.position);
+            Face(from);
         }
 
         // ------------------------------------------------------------------ everyone: poses
 
-        static float PlantTarget(VillagerMood m, float age) =>
-            m == VillagerMood.Stumble && age >= 0.12f && age < PlantUntil ? 1f : 0f;
+        /// <summary>
+        /// Everyone, from <see cref="AnimateActivity"/>: the pose for the antics (body rotation and offset, where the
+        /// arms point). False when the activity has no pose here.
+        /// </summary>
+        bool AnticPose(VillagerAct a, float t, float dt, ref Quaternion rot, ref Vector3 offset, ref Vector3 dirL, ref Vector3 dirR)
+        {
+            float age = ActAge;
+            Vector3 fwd = transform.forward, right = transform.right, up = Vector3.up;
+
+            // Face down after a trip: falls fast, gets up slowly.
+            float plantTarget = a == VillagerAct.Stumble && age >= 0.12f && age < PlantUntil ? 1f : 0f;
+            plant = Mathf.MoveTowards(plant, plantTarget, dt * (plantTarget > plant ? 5f : 1.1f));
+            spinYaw = SpinYaw(a == VillagerAct.Spin, age, dt);
+
+            switch (a)
+            {
+                case VillagerAct.Stumble:
+                {
+                    float p = Ease(plant);
+                    rot = modelRestRot * Quaternion.Euler(84f * p, 0f, 0f);
+                    offset.y += 0.16f * p;
+                    if (age < 0.3f)
+                    {
+                        // Windmilling while tripping.
+                        dirL = Quaternion.AngleAxis(t * 900f, right) * fwd;
+                        dirR = Quaternion.AngleAxis(t * 900f + 180f, right) * fwd;
+                    }
+                    else
+                    {
+                        // Flat out, arms over the head (along the body, which now lies forward).
+                        Vector3 over = Vector3.Slerp(-up, fwd, p);
+                        dirL = (over - right * 0.25f).normalized;
+                        dirR = (over + right * 0.25f).normalized;
+                    }
+                    float kick = Mathf.Sin(t * 8f) * 22f * plant;   // swims on the ground
+                    if (legL) legL.localRotation = legLRest * Quaternion.Euler(kick, 0f, 0f);
+                    if (legR) legR.localRotation = legRRest * Quaternion.Euler(-kick, 0f, 0f);
+                    if (head) head.localRotation = headRest * Quaternion.Euler(-25f * plant, 0f, 0f);
+                    return true;
+                }
+                case VillagerAct.Spin:
+                {
+                    // Helicopter: arms straight out, turning with the body.
+                    Quaternion yaw = Quaternion.AngleAxis(spinYaw, up);
+                    rot = Quaternion.Euler(0f, spinYaw, 0f) * modelRestRot;
+                    dirL = yaw * -right;
+                    dirR = yaw * right;
+                    if (head) head.localRotation = headRest * Quaternion.Euler(-25f, 0f, Mathf.Sin(t * 3f) * 15f);
+                    return true;
+                }
+                case VillagerAct.Butterfly:
+                {
+                    // Grabbing at the air in front, above the head.
+                    float g = Mathf.Sin(t * 13f) * 0.35f;
+                    dirL = (up * 0.8f + fwd * (0.6f + g) - right * 0.2f).normalized;
+                    dirR = (up * 0.8f + fwd * (0.6f - g) + right * 0.2f).normalized;
+                    if (head) head.localRotation = headRest * Quaternion.Euler(-28f, Mathf.Sin(t * 2.3f) * 30f, 0f);
+                    return true;
+                }
+                case VillagerAct.Hug:
+                {
+                    if (!actThere)
+                    {
+                        // Arms out, here I come.
+                        float w = Mathf.Sin(t * 5f) * 0.12f;
+                        dirL = (fwd - right * (0.35f + w)).normalized;
+                        dirR = (fwd + right * (0.35f + w)).normalized;
+                        return true;
+                    }
+                    // Wrapped round, rocking.
+                    dirL = (fwd * 0.8f + right * 0.45f).normalized;
+                    dirR = (fwd * 0.8f - right * 0.45f).normalized;
+                    rot = modelRestRot * Quaternion.Euler(9f, 0f, Mathf.Sin(t * 2.2f) * 8f);
+                    if (head) head.localRotation = headRest * Quaternion.Euler(10f, 0f, 22f);
+                    return true;
+                }
+            }
+            if (plant > 0.001f)
+            {
+                // Getting up again after a trip.
+                rot = rot * Quaternion.Euler(84f * Ease(plant), 0f, 0f);
+                offset.y += 0.16f * Ease(plant);
+            }
+            return false;
+        }
 
         /// <summary>Model yaw for the helicopter spin: winds up, whirls, slows down; turns back afterwards.</summary>
-        float SpinYaw(VillagerMood m, float age, float dt)
+        float SpinYaw(bool spinning, float age, float dt)
         {
-            if (m != VillagerMood.Spinning)
+            if (!spinning)
             {
                 spinVel = 0f;
                 return Mathf.MoveTowardsAngle(spinYaw, 0f, 540f * dt);
@@ -270,77 +397,11 @@ namespace Vineyard.NPC
         }
 
         /// <summary>A little jump on every "hic".</summary>
-        void Hiccup()
+        float HiccupLift()
         {
-            if (Line != VillagerLine.Hic) return;
+            if (Line != VillagerLine.Hic) return 0f;
             float k = (Time.time - LineTime) / 0.3f;
-            if (k >= 0f && k < 1f) model.localPosition += Vector3.up * (Mathf.Sin(k * Mathf.PI) * 0.1f);
-        }
-
-        /// <summary>Drunk on his feet: arms held out for balance, wobbling.</summary>
-        void BalanceArms(float t)
-        {
-            if (drunk < 0.35f || LyingDown) return;
-            float a = 12f + 30f * drunk + Mathf.Sin(t * 2.3f) * 12f;
-            if (armR) armR.localRotation *= Quaternion.Euler(0f, 0f, a);
-            if (armL) armL.localRotation *= Quaternion.Euler(0f, 0f, -a);
-        }
-
-        void Arms(float xR, float zR, float xL, float zL)
-        {
-            if (armR) armR.localRotation = armRRest * Quaternion.Euler(xR * armForwardSign, 0f, zR);
-            if (armL) armL.localRotation = armLRest * Quaternion.Euler(xL * armForwardSign, 0f, zL);
-        }
-
-        /// <summary>Arms, legs and head for the antics; false when the mood has no pose of its own.</summary>
-        bool AnticPose(VillagerMood m, float t, float age)
-        {
-            switch (m)
-            {
-                case VillagerMood.Stumble:
-                    if (age < 0.3f)
-                    {
-                        // Windmilling while tripping.
-                        float w = Mathf.Sin(t * 30f) * 50f;
-                        Arms(120f + w, 0f, 120f - w, 0f);
-                    }
-                    else Arms(170f * plant, 15f, 170f * plant, -15f);   // flat out, arms over the head
-                    float kick = Mathf.Sin(t * 8f) * 22f * plant;    // swims on the ground
-                    if (legL) legL.localRotation = legLRest * Quaternion.Euler(kick, 0f, 0f);
-                    if (legR) legR.localRotation = legRRest * Quaternion.Euler(-kick, 0f, 0f);
-                    if (head) head.localRotation = headRest * Quaternion.Euler(-25f * plant, 0f, 0f);
-                    return true;
-
-                case VillagerMood.Spinning:
-                    Arms(0f, 88f, 0f, -88f);   // helicopter
-                    if (head) head.localRotation = headRest * Quaternion.Euler(-25f, 0f, Mathf.Sin(t * 3f) * 15f);
-                    return true;
-
-                case VillagerMood.Butterfly:
-                    float g = Mathf.Sin(t * 13f) * 40f;   // grabbing at the air
-                    Arms(150f + g, 0f, 150f - g, 0f);
-                    if (head) head.localRotation = headRest * Quaternion.Euler(-28f, Mathf.Sin(t * 2.3f) * 30f, 0f);
-                    return true;
-
-                case VillagerMood.Hugging:
-                    if (!moodThere)
-                    {
-                        Arms(90f + Mathf.Sin(t * 5f) * 8f, 0f, 90f - Mathf.Sin(t * 5f) * 8f, 0f);   // arms out, here I come
-                        return true;
-                    }
-                    Arms(80f, -38f, 80f, 38f);   // wrapped round
-                    model.localRotation = Quaternion.Euler(9f, 0f, Mathf.Sin(t * 2.2f) * 8f) * model.localRotation;   // rocking
-                    if (head) head.localRotation = headRest * Quaternion.Euler(10f, 0f, 22f);
-                    return true;
-
-                case VillagerMood.Peeing:
-                    if (!moodThere) return false;
-                    Arms(30f, -22f, 30f, 22f);   // hands at the belt
-                    // Nervous looks over both shoulders.
-                    if (head) head.localRotation = headRest * Quaternion.Euler(0f, Mathf.Sin(t * 1.4f) * 65f, 0f);
-                    return true;
-            }
-            return false;
+            return k >= 0f && k < 1f ? Mathf.Sin(k * Mathf.PI) * 0.1f : 0f;
         }
 
         // ------------------------------------------------------------------ everyone: the imaginary butterfly

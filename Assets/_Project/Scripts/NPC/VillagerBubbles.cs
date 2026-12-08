@@ -5,8 +5,8 @@ namespace Vineyard.NPC
 {
     /// <summary>
     /// Speech bubbles over villagers' heads (local, IMGUI): what they just said (<see cref="Villager.Line"/>), and
-    /// while nothing was said, what they are busy with: "Wine, please!" with a patience bar in the tavern line,
-    /// a song when singing, "Zzz" when passed out.
+    /// while nothing was said, what they are busy with (<see cref="Villager.Act"/>): a song when dancing, "Zzz" when
+    /// passed out, "Wheee!" when spinning…
     /// Drawn with the kit's Bubble piece (cream card, wooden edge, tail at the bottom): the two plain stretches either
     /// side of the tail widen with the text, the rounded ends and the tail keep their shape.
     /// One instance per client, made by the first villager that starts there.
@@ -30,15 +30,10 @@ namespace Vineyard.NPC
         static readonly string[][] Lines =
         {
             /* None    */ new[] { "" },
-            /* Thanks  */ new[] { "Thank you!", "Eyvallah!", "Lovely, thanks!", "Ooh, a full glass!" },
-            /* Tip     */ new[] { "Keep the change!", "Quick hands! Have a tip.", "Bravo, usta!", "Fast service — tip for you!" },
-            /* Angry   */ new[] { "Forget it!", "Too slow!", "I'll drink water then…", "Worst bar in the village!" },
-            /* NoWine  */ new[] { "No wine?!", "An empty bottle? Shame!", "Call this a winery?" },
             /* Cheers  */ new[] { "Şerefe!", "Ahh, lovely.", "Now that's wine!", "Şerefe, neighbours!" },
             /* Hic     */ new[] { "Hic!", "*hic* Şerefe!", "One more… hic!", "The ground is moving…" },
             /* Relief  */ new[] { "Ahh… better.", "Nobody saw that.", "Much better!" },
             /* WakeUp  */ new[] { "Where am I?", "My head…", "Who moved the ground?", "Was I asleep?" },
-            /* Joined  */ new[] { "A glass of wine!", "I'm thirsty!", "Is the tap open?", "Wine time!" },
             /* Festival*/ new[] { "To the harvest!", "What a festival!", "Dance with me!", "Bağbozumu şenliği!", "Hey hey hey!" },
             /* Oops    */ new[] { "I'm fine! I'm fine!", "Who put the ground there?", "Meant to do that.", "The road tripped me!", "Ben iyiyim!" },
             /* Dizzy   */ new[] { "The world is spinniiing…", "Whoa… whoa…", "Two bottles? Three?", "Dünya dönüyor…" },
@@ -46,6 +41,7 @@ namespace Vineyard.NPC
             /* Hug     */ new[] { "I love you, kardeşim!", "Come here, my friend!", "You're the best, you know that?", "Gel bi sarılayım!" },
             /* Hugged  */ new[] { "Uh… okay?", "Do I know you?", "Abi, enough…", "Personal space!", "You smell like wine." },
             /* MustPee */ new[] { "Gotta go, gotta go!", "Acil durum!", "Where's a wall…", "Too much wine…" },
+            /* NoWine  */ new[] { "No wine?!", "An empty bottle? Shame!", "Call this a winery?" },
         };
 
         static readonly string[] HugTalk = { "You're my best friend!", "I love you, man…", "Don't ever change!", "Seni çok seviyorum!" };
@@ -62,10 +58,8 @@ namespace Vineyard.NPC
 
         static Color LineColor(VillagerLine line) => line switch
         {
-            VillagerLine.Angry => WineUI.Bad,
             VillagerLine.NoWine => WineUI.Bad,
             VillagerLine.Cheers => WineUI.Wine,
-            VillagerLine.Tip => WineUI.LeafDark,
             VillagerLine.Festival => WineUI.Wine,
             VillagerLine.Hug => WineUI.Wine,
             VillagerLine.MustPee => WineUI.Bad,
@@ -120,47 +114,40 @@ namespace Vineyard.NPC
             }
             else
             {
-                float moodAge = (float)(Mirror.NetworkTime.time - v.MoodSince);
-                switch (v.Mood)
+                float moodAge = v.ActAge;
+                switch (v.Act)
                 {
-                    case VillagerMood.Waiting:
-                        float p = v.PatienceLeft;
-                        text = p < 0.3f ? "Hurry up!" : p < 0.6f ? "Still waiting…" : "Wine, please!";
-                        color = p < 0.3f ? WineUI.Bad : WineUI.Ink;
-                        bar = true; barValue = p; showIcon = true;
-                        pop = PopIn(moodAge);
-                        break;
-                    case VillagerMood.Singing:
+                    case VillagerAct.Dance:
                         text = Songs[(v.Seed + (int)(moodAge / 2.6f)) % Songs.Length];
                         color = WineUI.Wine;
                         pop = PopIn(moodAge) * (1f + Mathf.Sin(now * 6f) * 0.03f);
                         break;
-                    case VillagerMood.PassedOut:
+                    case VillagerAct.PassedOut:
                         if (moodAge < 1.2f) return;   // let him hit the ground first
                         int z = 1 + (int)(now * 1.6f) % 3;
                         text = "Z" + new string('z', z) + "…";
                         color = WineUI.InkSoft;
                         pop = PopIn(moodAge - 1.2f);
                         break;
-                    case VillagerMood.Spinning:
+                    case VillagerAct.Spin:
                         text = moodAge < 2.2f ? "Wheeee!" : "Wheeeeeeee!";
                         color = WineUI.Wine;
                         pop = PopIn(moodAge);
                         break;
-                    case VillagerMood.Stumble:
+                    case VillagerAct.Stumble:
                         if (moodAge > 0.9f) return;
                         text = "Whoa—!";
                         pop = PopIn(moodAge);
                         break;
-                    case VillagerMood.Hugging:
-                        if (!v.MoodThere) return;
+                    case VillagerAct.Hug:
+                        if (!v.ActThere) return;
                         text = HugTalk[(v.Seed + (int)(moodAge / 2.2f)) % HugTalk.Length];
                         color = WineUI.Wine;
                         pop = PopIn(moodAge) * (1f + Mathf.Sin(now * 5f) * 0.03f);
                         break;
-                    case VillagerMood.Peeing:
-                        text = v.MoodThere ? ((int)(now / 1.8f) % 2 == 0 ? "Don't look!" : "Ahhh…") : "Gotta go!";
-                        color = v.MoodThere ? WineUI.InkSoft : WineUI.Bad;
+                    case VillagerAct.Pee:
+                        text = (int)(now / 1.8f) % 2 == 0 ? "Don't look!" : "Ahhh…";
+                        color = WineUI.InkSoft;
                         pop = PopIn(moodAge);
                         break;
                 }
@@ -169,8 +156,8 @@ namespace Vineyard.NPC
 
             // Above the head (lower when lying down), only in front of the camera and in plain sight.
             // Lying down: on his back (head behind his feet) or on his face after a trip (head in front).
-            bool lying = v.Mood == VillagerMood.PassedOut || (v.Mood == VillagerMood.Stumble && MoodAge(v) > 0.3f);
-            float headSide = v.Mood == VillagerMood.Stumble ? 0.8f : -0.8f;
+            bool lying = v.Act == VillagerAct.PassedOut || (v.Act == VillagerAct.Stumble && v.ActAge > 0.3f);
+            float headSide = v.Act == VillagerAct.Stumble ? 0.8f : -0.8f;
             Vector3 head = v.transform.position + Vector3.up * (lying ? 0.75f : 2.15f) + (lying ? v.transform.forward * headSide : Vector3.zero);
             Vector3 eye = cam.transform.position;
             float dist = Vector3.Distance(eye, head);
@@ -216,8 +203,6 @@ namespace Vineyard.NPC
             }
             GUI.color = old;
         }
-
-        static float MoodAge(Villager v) => (float)(Mirror.NetworkTime.time - v.MoodSince);
 
         /// <summary>Quick overshoot pop (0 → 1.08 → 1) over the first moments of a bubble.</summary>
         static float PopIn(float age)

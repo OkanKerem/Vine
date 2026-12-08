@@ -365,6 +365,9 @@ MonoBehaviour:
   - {fileID: 4571491193553419077}
   - {fileID: 9162765647737259577}
   foliage: {fileID: 2952181549029681854}
+  witheredModel: {fileID: 919132149155446097, guid: 92f1214255f0c394b9c6e4de4b7e1f57, type: 3}
+  witheredRotation: {x: 0, y: 0, z: 0, w: 1}
+  witheredScale: {x: 1, y: 1, z: 1}
   flightSeconds: 0.32
   flightStagger: 0.04
   flightArc: 0.4
@@ -1249,3 +1252,4 @@ MonoBehaviour:
   - {fileID: 4907845662784756968}
   vines:
   - {fileID: 529422313377901780}
+  waterToHeal: 3

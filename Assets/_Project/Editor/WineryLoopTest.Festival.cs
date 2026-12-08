@@ -38,7 +38,7 @@ namespace Vineyard.EditorTools
             if (decor == null) { Application.logMessageReceived -= onLog; yield break; }
 
             int pouredKeep = bottle.LitresPoured;
-            Villager.DrunkAntics = false;
+            Villager.ActivitiesEnabled = false;
             Vineyard.World.DayNightCycle.OverrideTime01 = 0.5f;   // midday
             bottle.ServerSetFestival(FestivalPhase.Preparing);
             BottlePouredF.SetValue(bottle, 0);
@@ -98,13 +98,13 @@ namespace Vineyard.EditorTools
             foreach (var w in Wait(() => bottle.Festival == FestivalPhase.Live, 10f)) yield return w;
             Check("Night falls: the festival begins", bottle.Festival == FestivalPhase.Live && bottle.FestivalStartedAt > 0, bottle.Festival.ToString());
             Check("Banner: the Harvest Festival begins", decor.LastBanner == "The Harvest Festival begins!", decor.LastBanner ?? "(none)");
-            foreach (var w in Wait(() => Villager.All.Count(v => v && v.Mood == VillagerMood.Dancing) >= 3, 15f)) yield return w;
-            int dancers = Villager.All.Count(v => v && v.Mood == VillagerMood.Dancing);
+            foreach (var w in Wait(() => Villager.All.Count(v => v && v.FestivalDancer) >= 3, 15f)) yield return w;
+            int dancers = Villager.All.Count(v => v && v.FestivalDancer);
             Check("Villagers come to dance", dancers >= 3, $"{dancers} dancing");
-            var dancer = Villager.All.FirstOrDefault(v => v && v.Mood == VillagerMood.Dancing);
-            foreach (var w in Wait(() => dancer == null || dancer.Mood != VillagerMood.Dancing || Flat(dancer.transform.position - c).magnitude < 8f && dancer.GetComponent<UnityEngine.AI.NavMeshAgent>().velocity.magnitude < 0.1f, 40f)) yield return w;
-            Check("A dancer reaches the ring around the bottle", dancer != null && Flat(dancer.transform.position - c).magnitude < 8f,
-                  dancer ? $"{Flat(dancer.transform.position - c).magnitude:F1} m, mood {dancer.Mood}" : "none");
+            var dancer = Villager.All.FirstOrDefault(v => v && v.FestivalDancer);
+            foreach (var w in Wait(() => dancer == null || !dancer.FestivalDancer || dancer.Act == VillagerAct.Dance, 40f)) yield return w;
+            Check("A dancer reaches the ring around the bottle and dances", dancer != null && dancer.Act == VillagerAct.Dance && Flat(dancer.transform.position - c).magnitude < 8f,
+                  dancer ? $"{Flat(dancer.transform.position - c).magnitude:F1} m, act {dancer.Act}" : "none");
             foreach (var w in Wait(() => decor.FireworksLaunched >= 3, 10f)) yield return w;
             Check("Fireworks over the square", decor.FireworksLaunched >= 3, $"{decor.FireworksLaunched} launched");
             yield return 1.2f;
@@ -124,8 +124,8 @@ namespace Vineyard.EditorTools
             foreach (var w in Wait(() => bottle.Festival == FestivalPhase.Over, 10f)) yield return w;
             Check("Dawn: the festival is over", bottle.Festival == FestivalPhase.Over, bottle.Festival.ToString());
             Check("Banner: what a festival (with the team's numbers)", decor.LastBanner == "What a festival!");
-            foreach (var w in Wait(() => !Villager.All.Any(v => v && v.Mood == VillagerMood.Dancing), 5f)) yield return w;
-            Check("Dancers go home", !Villager.All.Any(v => v && v.Mood == VillagerMood.Dancing));
+            foreach (var w in Wait(() => !Villager.All.Any(v => v && v.FestivalDancer), 5f)) yield return w;
+            Check("Dancers go home", !Villager.All.Any(v => v && v.FestivalDancer));
             bottle.GoalCard(out title, out value, out _);
             Check("Goal card goes back to the bottle level", title == "Grand Bottle" && value.EndsWith($"/ {bottle.capacity:N0} L"), $"\"{title}\" \"{value}\"");
             yield return 2f;
@@ -140,7 +140,7 @@ namespace Vineyard.EditorTools
             BottlePouredF.SetValue(bottle, pouredKeep);
             bottle.ServerSetFestival(FestivalPhase.Preparing);
             Vineyard.World.DayNightCycle.OverrideTime01 = 0.5f;
-            Villager.DrunkAntics = true;
+            Villager.ActivitiesEnabled = true;
         }
     }
 }

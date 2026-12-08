@@ -88,8 +88,9 @@ namespace Vineyard.Winery
             if (showPrompt)
             {
                 GameUI.Set(p.title, prompt.title);
-                GameUI.Set(p.action, prompt.actionable ? $"<color=#{GameUI.Hex(WineUI.Wine)}><b>[LMB]</b></color>  {prompt.action}" : prompt.blockReason,
-                           prompt.actionable ? WineUI.Ink : WineUI.Bad);
+                // Light text straight over the world (no panel).
+                GameUI.Set(p.action, prompt.actionable ? $"<color=#FFD98A><b>[LMB]</b></color>  {prompt.action}" : prompt.blockReason,
+                           prompt.actionable ? new Color(0.98f, 0.96f, 0.92f) : new Color(1f, 0.55f, 0.45f));
                 GameUI.Set(p.status, prompt.status);
                 bool bar = prompt.progress >= 0f;
                 if (p.bar.root) GameUI.Show(p.bar.root.parent.gameObject, bar);
@@ -102,7 +103,9 @@ namespace Vineyard.Winery
             if (up != null) PushChip(ui.chip, up);
 
             // Hand, money, goal.
-            GameUI.Show(ui.hand.root, bucket != null && !menuOpen && !(builder != null && builder.HasHammer && builder.BuildMode));
+            // Only what is held: an empty hand shows nothing.
+            bool holding = bucket != null && (bucket.HasBucket || (builder != null && builder.HasHammer) || (rod != null && rod.HasRod));
+            GameUI.Show(ui.hand.root, holding && !menuOpen && !(builder != null && builder.HasHammer && builder.BuildMode));
             GameUI.Show(ui.buildHint ? ui.buildHint.gameObject : null, builder != null && builder.HasHammer && builder.BuildMode);
             if (ui.hand.root && ui.hand.root.activeSelf) PushHand(ui.hand, ui);
 
@@ -157,6 +160,9 @@ namespace Vineyard.Winery
                 ui.Floater(cam, f.pos + Vector3.up * age * 0.6f, f.text, c);
             }
             ui.EndFloaters();
+
+            // Name / drink tag over the villager under the crosshair.
+            Vineyard.NPC.VillagerTag.Push(ui, cam, !UiFocus.Modal && !hasTarget);
         }
 
         void PushChip(GameUI.ChipRefs c, IUpgradeable up)
@@ -247,6 +253,7 @@ namespace Vineyard.Winery
                 case ResourceType.Grapes: return new Color(0.72f, 0.45f, 0.95f);
                 case ResourceType.GrapeJuice: return new Color(0.85f, 0.45f, 0.85f);
                 case ResourceType.Wine: return new Color(0.95f, 0.35f, 0.4f);
+                case ResourceType.Water: return new Color(0.55f, 0.78f, 0.95f);
                 default: return new Color(0.8f, 0.8f, 0.8f);
             }
         }

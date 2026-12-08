@@ -687,12 +687,10 @@ namespace Vineyard.EditorTools
         // ---------------- Villagers (ambient NPCs)
         static IEnumerable<float> VillagerChecks()
         {
-            // Plain wandering only: no customers walking to the bar, no drunk antics during these checks.
-            Vineyard.NPC.Villager.CustomersEnabled = false;
-            Vineyard.NPC.Villager.DrunkAntics = false;
+            // Plain wandering only: no drinking at the tap, no drunk antics during these checks.
+            Vineyard.NPC.Villager.ActivitiesEnabled = false;
             foreach (var s in VillagerChecksInner()) yield return s;
-            Vineyard.NPC.Villager.CustomersEnabled = true;
-            Vineyard.NPC.Villager.DrunkAntics = true;
+            Vineyard.NPC.Villager.ActivitiesEnabled = true;
         }
 
         static IEnumerable<float> VillagerChecksInner()

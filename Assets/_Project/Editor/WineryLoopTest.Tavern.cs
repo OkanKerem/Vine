@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using Mirror;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.AI;
@@ -10,204 +9,173 @@ using Vineyard.Winery;
 
 namespace Vineyard.EditorTools
 {
-    /// <summary>Tavern section of the play-mode test: villagers line up at the tap, get served, get drunk.</summary>
+    /// <summary>Tavern section of the play-mode test: villagers buy wine at the tap, get drunk and get up to things.</summary>
     public static partial class WineryLoopTest
     {
         static readonly FieldInfo BottleWineF = typeof(GiantWineBottleController).GetField("wine", BindingFlags.Instance | BindingFlags.NonPublic);
         static readonly FieldInfo BottleMoneyF = typeof(GiantWineBottleController).GetField("money", BindingFlags.Instance | BindingFlags.NonPublic);
-        static readonly FieldInfo MoodSinceF = typeof(Villager).GetField("moodSince", BindingFlags.Instance | BindingFlags.NonPublic);
 
         static IEnumerable<float> TavernChecks()
         {
-            Log("\n== Tavern — customers at the wine tap");
+            Log("\n== Tavern — villagers buy wine at the tap");
             var bottle = Object.FindFirstObjectByType<GiantWineBottleController>();
             var tap = bottle ? bottle.Find(InteractionPart.BottleTap, 0) : null;
             Check("Bottle has a wine tap", tap != null);
             if (tap == null) yield break;
 
-            Villager.CustomersEnabled = false;   // the test sends the customers itself
-            Villager.DrunkAntics = false;
-            Villager.ServerClearQueue();
+            Villager.ActivitiesEnabled = false;   // the test sends the drinkers itself
             double moneyKeep = bottle.Money;
             BottleWineF.SetValue(bottle, 20);
             BottleMoneyF.SetValue(bottle, 0.0);
 
-            // ---- the line
-            var slots = Villager.ServerQueueSlots();
-            Vector3 tapPos = tap.FeedbackPoint;
-            Check("Line places found on the NavMesh in front of the tap", slots.Length == Villager.MaxQueue,
-                  $"tap {tapPos:F1}; places {string.Join(" ", slots.Select(p => p.ToString("F1")))}");
-            if (slots.Length == 0) { Restore(bottle, moneyKeep); yield break; }
-            Check("First place is close to the tap (≤ 3.5 m)", Flat(slots[0] - tapPos).magnitude <= 3.5f, $"{Flat(slots[0] - tapPos).magnitude:F2} m");
-            Check("Line places are spread out (≥ 0.6 m apart)", Enumerable.Range(1, slots.Length - 1).All(i => (slots[i] - slots[i - 1]).magnitude >= 0.6f));
-
-            // Where the serving player stands: straight in front of the tap.
-            Vector3 outDir = Flat(tapPos - (bottle.wineLiquid ? bottle.wineLiquid.position : bottle.transform.position)).normalized;
+            Vector3 tapPos = bottle.TapPoint;
+            Vector3 outDir = Flat(tapPos - bottle.BodyCentre).normalized;
             Vector3 serveSpot = tapPos + outDir * 1.1f;
             serveSpot.y = NavMesh.SamplePosition(serveSpot, out var sh, 2f, NavMesh.AllAreas) ? sh.position.y : Ground(serveSpot);
+            foreach (var w in Click("Tap: villagers buy here (not a player action)", serveSpot, tap, false)) yield return w;
 
-            foreach (var w in Click("Tap with nobody waiting", serveSpot, tap, false)) yield return w;
-
-            var walkers = Villager.All.Where(v => v && !v.stationary && v.Mood == VillagerMood.Wander).OrderBy(v => Flat(v.transform.position - slots[0]).magnitude).ToList();
+            var walkers = Villager.All.Where(v => v && !v.stationary && v.Act == VillagerAct.Wander && v.GetComponent<NavMeshAgent>().isOnNavMesh)
+                                      .OrderBy(v => Flat(v.transform.position - tapPos).magnitude).ToList();
             Check("Enough villagers to test with", walkers.Count >= 4, $"{walkers.Count}");
             if (walkers.Count < 4) { Restore(bottle, moneyKeep); yield break; }
-            var customer = walkers[0];
-            // Start him a few metres away so the walk to the line is tested without a long wait.
-            customer.GetComponent<NavMeshAgent>().Warp(NavMesh.SamplePosition(slots[0] + outDir * 4f, out var near, 4f, NavMesh.AllAreas) ? near.position : slots[0]);
-            Check("Villager joins the line", customer.ServerJoinQueue() && customer.Mood == VillagerMood.ToTavern, customer.Mood.ToString());
-            foreach (var w in Wait(() => bottle.CustomerReady, 40f)) yield return w;
-            Check("Customer walks to the tap and waits (bottle reports him ready)", bottle.CustomerReady && customer.Mood == VillagerMood.Waiting && bottle.Customers == 1,
-                  $"mood {customer.Mood}, customers {bottle.Customers}, at {Flat(customer.transform.position - slots[0]).magnitude:F2} m from his place");
-            yield return 1.2f;   // turn to the tap
-            Check("Waiting customer faces the tap", Vector3.Dot(customer.transform.forward, Flat(tapPos - customer.transform.position).normalized) > 0.6f);
-            Vector3 cpos = customer.transform.position;
-            Stand(serveSpot + Vector3.Cross(Vector3.up, outDir) * -1.2f + outDir * 1.5f);
-            yield return 0.2f;
-            Aim(customer.transform.position + Vector3.up * 1.7f);
-            yield return 0.3f;
-            ScreenCapture.CaptureScreenshot(ShotDir + "/tav_a2_bubble_gameview.png");
-            yield return 0.4f;
-            Shot("tav_a_waiting", cpos + (outDir * 2.6f + Vector3.Cross(Vector3.up, outDir) * 1.8f) + Vector3.up * 1.7f, (cpos + tapPos) * 0.5f + Vector3.up * 0.4f, 55f);
 
-            // ---- serving
+            // ---- a villager buys wine
+            var drinker = walkers[0];
+            drinker.ServerSetDrunk(0f);
+            float sipKeep = drinker.secondsPerLitre;
+            drinker.secondsPerLitre = 1.2f;
+            drinker.GetComponent<NavMeshAgent>().Warp(NavMesh.SamplePosition(tapPos + outDir * 5f, out var near, 4f, NavMesh.AllAreas) ? near.position : drinker.transform.position);
             int wine0 = bottle.Wine;
-            foreach (var w in Click("Tap: serve the customer", serveSpot, tap, true)) yield return w;
-            PlayerShot("tav_b_serve_firstperson");
-            bool tipped = feedback.Any(f => f.Contains("tip"));
-            double expect = bottle.glassPrice + (tipped ? bottle.tip : 0);
-            Check("Serving takes a glass from the bottle", bottle.Wine == wine0 - bottle.litresPerGlass, $"{wine0} -> {bottle.Wine} L");
-            Check("Serving pays the glass price (+ tip when quick)", System.Math.Abs(bottle.Money - expect) < 1e-4, $"money {bottle.Money}, expected {expect} ({string.Join(" | ", feedback)})");
-            Check("Glasses sold counted", bottle.GlassesSold == 1, $"{bottle.GlassesSold}");
-            Check("Served customer starts drinking and leaves the line", customer.Mood == VillagerMood.Drinking && Villager.Queue.Count == 0, customer.Mood.ToString());
-            Check("Speech: thanks the bartender", customer.Line == VillagerLine.Thanks || customer.Line == VillagerLine.Tip, customer.Line.ToString());
-            yield return 2.6f;
-            var glass = customer.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "WineGlass (runtime)");
-            Check("Glass of wine in his hand while drinking", glass && glass.gameObject.activeInHierarchy);
-            cpos = customer.transform.position;
-            Shot("tav_c_drinking", cpos + customer.transform.forward * 2.2f + customer.transform.right * 0.8f + Vector3.up * 1.6f, cpos + Vector3.up * 1.3f, 45f);
-            foreach (var w in Wait(() => customer.Mood == VillagerMood.Wander, Villager.DrinkSeconds + 4f)) yield return w;
-            Check("Glass emptied: he is tipsy and wanders again", customer.Mood == VillagerMood.Wander && customer.Drunk > 0.15f, $"mood {customer.Mood}, drunk {customer.Drunk:F2}");
-            Check("Glass put away", !glass || !glass.gameObject.activeInHierarchy);
+            Check("Thirsty villager heads for the tap", drinker.ServerGoForDrink() && drinker.Act == VillagerAct.ToTap, drinker.Act.ToString());
+            foreach (var w in Wait(() => drinker.Act == VillagerAct.Drinking, 30f)) yield return w;
+            Check("Reaches the tap and drinks", drinker.Act == VillagerAct.Drinking && Flat(drinker.transform.position - tapPos).magnitude < 4f,
+                  $"act {drinker.Act}, {Flat(drinker.transform.position - tapPos).magnitude:F1} m from the tap");
+            yield return 0.8f;
+            var cup = drinker.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Cup (runtime)");
+            Check("Cup in his hand while drinking", cup && cup.gameObject.activeInHierarchy);
+            Vector3 cpos = drinker.transform.position;
+            Shot("tav_c_drinking", cpos + drinker.transform.forward * 2.2f + drinker.transform.right * 0.8f + Vector3.up * 1.6f, cpos + Vector3.up * 1.3f, 45f);
+            foreach (var w in Wait(() => drinker.Act == VillagerAct.Wander, 20f)) yield return w;
+            int sold = wine0 - bottle.Wine;
+            Check("Done drinking: back to wandering", drinker.Act == VillagerAct.Wander, drinker.Act.ToString());
+            Check("He bought wine from the bottle", sold >= 1 && bottle.LitresSold >= sold, $"{wine0} -> {bottle.Wine} L, sold {bottle.LitresSold}");
+            Check("The team is paid per litre", System.Math.Abs(bottle.Money - sold * (double)bottle.PricePerLitre) < 1e-4,
+                  $"money {bottle.Money}, expected {sold * bottle.PricePerLitre}");
+            Check("Wine in his blood", drinker.Litres > 0.5f, $"{drinker.Litres:F2} L");
+            Check("Speech: şerefe (or hic)", drinker.Line == VillagerLine.Cheers || drinker.Line == VillagerLine.Hic, drinker.Line.ToString());
+            Check("Cup put away", !cup || !cup.gameObject.activeInHierarchy);
 
-            // ---- impatience
-            var grumpy = walkers[1];
-            grumpy.GetComponent<NavMeshAgent>().Warp(slots[0]);
-            grumpy.ServerJoinQueue();
-            foreach (var w in Wait(() => grumpy.Mood == VillagerMood.Waiting, 15f)) yield return w;
-            Check("Second customer waits", grumpy.Mood == VillagerMood.Waiting, grumpy.Mood.ToString());
-            MoodSinceF.SetValue(grumpy, NetworkTime.time - Villager.Patience - 1);   // he has been waiting for ages
-            yield return 0.4f;
-            Check("Out of patience: leaves the line without paying", grumpy.Mood == VillagerMood.Wander && Villager.Queue.Count == 0 && grumpy.Line == VillagerLine.Angry,
-                  $"mood {grumpy.Mood}, line {grumpy.Line}");
-
-            // ---- the director sends customers by itself
-            Villager.CustomersEnabled = true;
-            foreach (var w in Wait(() => Villager.Queue.Count > 0, 30f)) yield return w;
-            Check("Director sends villagers to the bar on its own", Villager.Queue.Count > 0, $"{Villager.Queue.Count} in line");
-            Villager.CustomersEnabled = false;
+            // ---- the bottle runs dry while he drinks
+            var dry = walkers[1];
+            dry.secondsPerLitre = 1.2f;
+            dry.GetComponent<NavMeshAgent>().Warp(NavMesh.SamplePosition(tapPos + outDir * 3f, out near, 4f, NavMesh.AllAreas) ? near.position : dry.transform.position);
+            Check("Second villager heads for the tap", dry.ServerGoForDrink(), dry.Act.ToString());
+            foreach (var w in Wait(() => dry.Act == VillagerAct.Drinking, 30f)) yield return w;
             BottleWineF.SetValue(bottle, 0);
-            foreach (var w in Wait(() => !Villager.Queue.Any(v => v && v.Mood == VillagerMood.Waiting), 1f)) yield return w;
-            foreach (var w in Click("Tap with an empty bottle", serveSpot, tap, false)) yield return w;
-            Villager.ServerClearQueue();
-            yield return 0.3f;
+            foreach (var w in Wait(() => dry.Act == VillagerAct.Wander, 5f)) yield return w;
+            Check("Empty bottle: he leaves complaining", dry.Act == VillagerAct.Wander && dry.Line == VillagerLine.NoWine, $"{dry.Act} {dry.Line}");
+            drinker.secondsPerLitre = sipKeep;
+            dry.secondsPerLitre = sipKeep;
+            BottleWineF.SetValue(bottle, 20);
 
-            // ---- drunk antics
+            // ---- drunk villagers
             Log("\n== Tavern — drunk villagers");
             var sleeper = walkers[2];
             sleeper.ServerSetDrunk(0.95f);
-            Check("Wasted villager passes out", sleeper.ServerStartAntic(VillagerMood.PassedOut) && sleeper.Mood == VillagerMood.PassedOut);
+            Check("Wasted villager passes out", sleeper.ServerStartAntic(VillagerAct.PassedOut) && sleeper.Act == VillagerAct.PassedOut);
+            Stand(sleeper.transform.position + sleeper.transform.right * 3f);
             yield return 2.5f;
             var model = sleeper.transform.GetChild(0);
             float up = Vector3.Dot(model.up, Vector3.up);
             Check("He lies on the ground (model tipped over)", up < 0.35f, $"model up·world up {up:F2}");
-            var sAgent = sleeper.GetComponent<NavMeshAgent>();
             Vector3 sp0 = sleeper.transform.position;
             yield return 1.5f;
-            Check("…and stays put", Flat(sleeper.transform.position - sp0).magnitude < 0.2f && sAgent.isStopped,
-                  $"moved {Flat(sleeper.transform.position - sp0).magnitude:F2} m, stopped {sAgent.isStopped}, mood {sleeper.Mood}");
+            Check("…and stays put", Flat(sleeper.transform.position - sp0).magnitude < 0.2f, $"moved {Flat(sleeper.transform.position - sp0).magnitude:F2} m, act {sleeper.Act}");
             Shot("tav_d_passed_out", sp0 + sleeper.transform.right * 2.4f + Vector3.up * 1.5f, sp0 - sleeper.transform.forward * 0.8f + Vector3.up * 0.2f, 50f);
 
-            var singer = walkers[3];
-            singer.ServerSetDrunk(0.6f);
-            Check("Merry villager starts singing", singer.ServerStartAntic(VillagerMood.Singing) && singer.Mood == VillagerMood.Singing);
+            var dancer = walkers[3];
+            dancer.ServerSetDrunk(0.6f);
+            Check("Merry villager starts dancing", dancer.ServerStartAntic(VillagerAct.Dance) && dancer.Act == VillagerAct.Dance);
             yield return 1.2f;
-            float armUp = Vector3.Dot((singer.armR.GetChild(0).position - singer.armR.position).normalized, Vector3.up);
-            Check("Singer throws his arms up", armUp > 0.2f, $"arm direction·up {armUp:F2}");
-            Vector3 gp = singer.transform.position;
-            Stand(gp + singer.transform.forward * 3.2f);
+            float armUp = Vector3.Dot((dancer.armR.GetChild(0).position - dancer.armR.position).normalized, Vector3.up);
+            Check("Dancer throws his arms up", armUp > 0.2f, $"arm direction·up {armUp:F2}");
+            Vector3 gp = dancer.transform.position;
+            Stand(gp + dancer.transform.forward * 3.2f);
             yield return 0.2f;
             Aim(gp + Vector3.up * 1.8f);
             yield return 0.3f;
             ScreenCapture.CaptureScreenshot(ShotDir + "/tav_e2_song_gameview.png");
             yield return 0.4f;
-            Shot("tav_e_singing", gp + singer.transform.forward * 3f + Vector3.up * 1.6f, gp + Vector3.up * 1.2f, 45f);
+            Shot("tav_e_dancing", gp + dancer.transform.forward * 3f + Vector3.up * 1.6f, gp + Vector3.up * 1.2f, 45f);
 
-            var pee = walkers.Skip(4).FirstOrDefault() ?? walkers[0];
-            if (pee.Mood != VillagerMood.Wander) { foreach (var w in Wait(() => pee.Mood == VillagerMood.Wander, 10f)) yield return w; }
+            var pee = FreeVillager(new[] { drinker, dry, sleeper, dancer });
+            if (pee == null) { Check("Villager for peeing", false); Restore(bottle, moneyKeep); yield break; }
             pee.ServerSetDrunk(0.6f);
             int puddles0 = VillagerPuddle.All.Count;
-            Check("Drunk villager goes to relieve himself", pee.ServerStartAntic(VillagerMood.Peeing) && pee.Mood == VillagerMood.Peeing);
+            Stand(pee.transform.position + pee.transform.right * 3f);
+            Check("Drunk villager relieves himself", pee.ServerStartAntic(VillagerAct.Pee) && pee.Act == VillagerAct.Pee);
             LineRenderer stream = null;
-            foreach (var w in Wait(() => (stream = pee.GetComponentsInChildren<LineRenderer>().FirstOrDefault(l => l.enabled)) != null, 30f)) yield return w;
-            Check("Stands at a wall and the stream shows", stream != null, $"mood {pee.Mood}");
-            yield return 2f;
+            foreach (var w in Wait(() => (stream = pee.GetComponentsInChildren<LineRenderer>().FirstOrDefault(l => l.enabled)) != null, 3f)) yield return w;
+            Check("The stream shows", stream != null, $"act {pee.Act}");
+            yield return 1.5f;
             Check("A puddle appears", VillagerPuddle.All.Count > puddles0, $"{VillagerPuddle.All.Count} puddles");
             Vector3 pp = pee.transform.position;
             Shot("tav_f_peeing", pp + pee.transform.right * 2.2f - pee.transform.forward * 0.6f + Vector3.up * 1.4f, pp + pee.transform.forward * 0.4f + Vector3.up * 0.5f, 50f);
-            foreach (var w in Wait(() => pee.Mood == VillagerMood.Wander, 12f)) yield return w;
-            Check("Done: back to wandering, relieved", pee.Mood == VillagerMood.Wander && pee.Line == VillagerLine.Relief, $"{pee.Mood} {pee.Line}");
+            foreach (var w in Wait(() => pee.Act == VillagerAct.Wander, 8f)) yield return w;
+            Check("Done: back to wandering, relieved", pee.Act == VillagerAct.Wander && pee.Line == VillagerLine.Relief, $"{pee.Act} {pee.Line}");
 
-            foreach (var w in AnticChecks()) yield return w;
+            foreach (var w in AnticChecks(new List<Villager> { drinker, dry, sleeper, dancer, pee })) yield return w;
             Restore(bottle, moneyKeep);
         }
 
-        /// <summary>A wandering, free villager not in <paramref name="skip"/>, nearest to the player's spot.</summary>
+        /// <summary>A wandering, free, soberest villager not in <paramref name="skip"/>.</summary>
         static Villager FreeVillager(ICollection<Villager> skip) =>
-            Villager.All.Where(v => v && !v.stationary && v.Mood == VillagerMood.Wander && !skip.Contains(v) && v.GetComponent<NavMeshAgent>().isOnNavMesh)
-                        .OrderBy(v => v.Drunk).FirstOrDefault();
+            Villager.All.Where(v => v && !v.stationary && v.Act == VillagerAct.Wander && !skip.Contains(v) && v.GetComponent<NavMeshAgent>().isOnNavMesh)
+                        .OrderBy(v => v.DrunkLevel).FirstOrDefault();
 
-        static IEnumerable<float> AnticChecks()
+        static IEnumerable<float> AnticChecks(List<Villager> used)
         {
             Log("\n== Tavern — silly drunk antics");
-            var used = new List<Villager>();
 
-            // ---- the pee roll: only some glasses make you go
+            // ---- the pee roll: only some rounds make you go
             var pv = FreeVillager(used); used.Add(pv);
             Check("Villager for the pee roll", pv != null);
             if (pv == null) yield break;
             Villager.PeeChance = 0f;
             pv.ServerSetDrunk(0f);
             pv.ServerDrinkUp();
-            Check("PeeChance 0: a glass does not make him need to pee", !pv.ServerMustPee);
+            Check("PeeChance 0: a round does not make him need to pee", !pv.ServerMustPee);
             Villager.PeeChance = 1f;
             pv.ServerDrinkUp();
-            Check("PeeChance 1: a glass makes him need to pee", pv.ServerMustPee);
+            Check("PeeChance 1: a round makes him need to pee", pv.ServerMustPee);
             Villager.PeeChance = 0.2f;
-            pv.ServerSetDrunk(0f);   // sober again: only the pending pee can start an antic
-            Villager.DrunkAntics = true;
-            foreach (var w in Wait(() => pv.Mood == VillagerMood.Peeing, 25f)) yield return w;
-            Check("…and a few seconds later hurries off to pee on his own", pv.Mood == VillagerMood.Peeing && pv.Line == VillagerLine.MustPee, $"{pv.Mood} {pv.Line}");
-            Villager.DrunkAntics = false;
+            pv.ServerSetDrunk(0f);   // sober again: only the pending pee can start something
+            Villager.ActivitiesEnabled = true;
+            foreach (var w in Wait(() => pv.Act == VillagerAct.Pee, 25f)) yield return w;
+            Check("…and a few seconds later he has to go, on his own", pv.Act == VillagerAct.Pee && pv.Line == VillagerLine.MustPee, $"{pv.Act} {pv.Line}");
+            Villager.ActivitiesEnabled = false;
 
             // ---- trip and faceplant
             var st = FreeVillager(used); used.Add(st);
             if (st == null) { Check("Villager for the trip", false); yield break; }
             st.ServerSetDrunk(0.6f);
-            Check("Drunk villager trips", st.ServerStartAntic(VillagerMood.Stumble) && st.Mood == VillagerMood.Stumble);
+            Stand(st.transform.position + st.transform.right * 3f);
+            Check("Drunk villager trips", st.ServerStartAntic(VillagerAct.Stumble) && st.Act == VillagerAct.Stumble);
             yield return 1.2f;
             var sm = st.transform.GetChild(0);
             float faceDown = Vector3.Dot(sm.up, st.transform.forward);
             Check("…and lands flat on his face (model tipped forward)", faceDown > 0.7f, $"model up·forward {faceDown:F2}");
             Vector3 stp = st.transform.position;
             Shot("tav_g_faceplant", stp + st.transform.right * 2.4f + st.transform.forward * 0.6f + Vector3.up * 1.4f, stp + st.transform.forward * 0.8f + Vector3.up * 0.2f, 50f);
-            foreach (var w in Wait(() => st.Mood == VillagerMood.Wander, 5f)) yield return w;
-            Check("Gets back up: \"I'm fine!\"", st.Mood == VillagerMood.Wander && st.Line == VillagerLine.Oops, $"{st.Mood} {st.Line}");
+            foreach (var w in Wait(() => st.Act == VillagerAct.Wander, 5f)) yield return w;
+            Check("Gets back up: \"I'm fine!\"", st.Act == VillagerAct.Wander && st.Line == VillagerLine.Oops, $"{st.Act} {st.Line}");
 
             // ---- helicopter spin
             var sp = FreeVillager(used); used.Add(sp);
             if (sp == null) { Check("Villager for the spin", false); yield break; }
             sp.ServerSetDrunk(0.6f);
-            Check("Drunk villager starts spinning", sp.ServerStartAntic(VillagerMood.Spinning) && sp.Mood == VillagerMood.Spinning);
+            Stand(sp.transform.position + sp.transform.forward * 3f);
+            Check("Drunk villager starts spinning", sp.ServerStartAntic(VillagerAct.Spin) && sp.Act == VillagerAct.Spin);
             yield return 1.5f;
             var spm = sp.transform.GetChild(0);
             Vector3 f0 = spm.forward;
@@ -218,15 +186,15 @@ namespace Vineyard.EditorTools
             Check("Arms out like a helicopter", armSide < 0.45f, $"|arm·up| {armSide:F2}");
             Vector3 spp = sp.transform.position;
             Shot("tav_h_spin", spp + sp.transform.forward * 3f + Vector3.up * 1.6f, spp + Vector3.up * 1.1f, 45f);
-            foreach (var w in Wait(() => sp.Mood != VillagerMood.Spinning, 5f)) yield return w;
-            Check("Ends dizzy (maybe on his face)", (sp.Mood == VillagerMood.Wander || sp.Mood == VillagerMood.Stumble) && sp.Line == VillagerLine.Dizzy, $"{sp.Mood} {sp.Line}");
+            foreach (var w in Wait(() => sp.Act != VillagerAct.Spin, 5f)) yield return w;
+            Check("Ends dizzy (maybe on his face)", (sp.Act == VillagerAct.Wander || sp.Act == VillagerAct.Stumble) && sp.Line == VillagerLine.Dizzy, $"{sp.Act} {sp.Line}");
 
             // ---- imaginary butterfly
             var bf = FreeVillager(used); used.Add(bf);
             if (bf == null) { Check("Villager for the butterfly", false); yield break; }
             bf.ServerSetDrunk(0.6f);
             Vector3 b0 = bf.transform.position;
-            Check("Drunk villager chases a butterfly", bf.ServerStartAntic(VillagerMood.Butterfly) && bf.Mood == VillagerMood.Butterfly);
+            Check("Drunk villager chases a butterfly", bf.ServerStartAntic(VillagerAct.Butterfly) && bf.Act == VillagerAct.Butterfly);
             yield return 2.5f;
             var fly = GameObject.Find("Butterfly (runtime)");
             Check("The butterfly flutters in front of him", fly != null && fly.activeInHierarchy);
@@ -238,9 +206,9 @@ namespace Vineyard.EditorTools
             var hg = FreeVillager(used); used.Add(hg);
             if (hg == null) { Check("Villager for the hug", false); yield break; }
             hg.ServerSetDrunk(0.6f);
-            Check("Drunk villager goes for a hug", hg.ServerStartAntic(VillagerMood.Hugging) && hg.Mood == VillagerMood.Hugging, hg.Mood.ToString());
-            foreach (var w in Wait(() => hg.MoodThere || hg.Mood != VillagerMood.Hugging, 16f)) yield return w;
-            Check("…reaches someone and hugs them", hg.Mood == VillagerMood.Hugging && hg.MoodThere, $"{hg.Mood} there {hg.MoodThere}");
+            Check("Drunk villager goes for a hug", hg.ServerStartAntic(VillagerAct.Hug) && hg.Act == VillagerAct.Hug, hg.Act.ToString());
+            foreach (var w in Wait(() => hg.ActThere || hg.Act != VillagerAct.Hug, 16f)) yield return w;
+            Check("…reaches someone and hugs them", hg.Act == VillagerAct.Hug && hg.ActThere, $"{hg.Act} there {hg.ActThere}");
             yield return 0.8f;
             Vector3 hp = hg.transform.position;
             Shot("tav_j_hug", hp + hg.transform.right * 2.8f + Vector3.up * 1.6f, hp + hg.transform.forward * 0.5f + Vector3.up * 1.1f, 50f);
@@ -250,8 +218,7 @@ namespace Vineyard.EditorTools
         {
             Villager.PeeChance = 0.2f;
             BottleMoneyF.SetValue(bottle, money);
-            Villager.CustomersEnabled = true;
-            Villager.DrunkAntics = true;
+            Villager.ActivitiesEnabled = true;
         }
     }
 }

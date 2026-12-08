@@ -34,6 +34,9 @@ namespace Vineyard.Winery
         [Header("Colours")]
         public Color juiceColor = new Color(0.52f, 0.16f, 0.55f, 1f);
         public Color wineColor = new Color(0.46f, 0.02f, 0.07f, 1f);
+        public Color waterColor = new Color(0.42f, 0.62f, 0.78f, 1f);
+
+        Color LiquidColor(ResourceType t) => t == ResourceType.Wine ? wineColor : t == ResourceType.Water ? waterColor : juiceColor;
 
         [Header("Motion")]
         public bool viewModel;               // first-person bucket: bob while walking
@@ -283,7 +286,7 @@ namespace Vineyard.Winery
                     if (liquidRenderer)
                     {
                         block ??= new MaterialPropertyBlock();
-                        block.SetColor(BaseColor, type == ResourceType.Wine ? wineColor : juiceColor);
+                        block.SetColor(BaseColor, LiquidColor(type));
                         liquidRenderer.SetPropertyBlock(block);
                     }
                 }
@@ -366,7 +369,7 @@ namespace Vineyard.Winery
                     pourFx.Play();
                 }
                 else if (!blobs && pourFx.isEmitting) pourFx.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                UpdateStream(emit && isLiquid, liquidTransfer, type == ResourceType.Wine ? wineColor : juiceColor);
+                UpdateStream(emit && isLiquid, liquidTransfer, LiquidColor(type));
             }
         }
 

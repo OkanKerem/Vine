@@ -44,10 +44,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0eb706f091fad394282c1bc0ac90c313, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Vineyard.Drinks.Drink
-  displayName: Wine
+  displayName: "K\xF6pek \xD6ld\xFCren"
   amount: 1
   price: 1
   drunkenness: 4
   taste: 7
+  pricePerLitre: 2
+  litresPerGrape: 1
+  recipe: "1 grape \u2192 1 L: press the grapes, ferment the juice"
   liquidColor: {r: 0.55, g: 0.06, b: 0.14, a: 0.95}
-  description: Our own wine, straight from the bucket ([F]). One litre per sip.
+  description: "The village's cheap red. They say it could kill a dog \u2014 the
+    villagers can't get enough of it."

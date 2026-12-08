@@ -5,10 +5,11 @@ using Vineyard.Winery;
 
 namespace Vineyard.Upgrades
 {
-    public enum TeamUpgrade : byte { Speed = 0, Jump = 1, Bucket = 2 }
+    public enum TeamUpgrade : byte { Speed = 0, Jump = 1, Bucket = 2, Thirst = 3 }
 
     /// <summary>
-    /// Team-wide upgrades bought from the shared money (Tab panel): walk / sprint speed, jump height, bucket size.
+    /// Team-wide upgrades bought from the shared money (Tab panel): walk / sprint speed, jump height, bucket size and
+    /// thirst (how many litres every villager drinks at most: more sales, drunker villagers).
     /// One networked object spawned by the host at start (Resources/TeamUpgrades); levels are SyncVars, so the
     /// host's movement simulation and every client's prediction use the same values.
     /// Prices and values are tuned on the prefab (Tools > Vineyard > Setup Build System creates it once).
@@ -39,6 +40,10 @@ namespace Vineyard.Upgrades
         [Tooltip("Bucket capacity in litres / grapes (every player's bucket and every bucket on the ground).")]
         public Track bucket = new Track { label = "Bucket", description = DefaultBucket, cost = new[] { 15f, 30f, 50f }, value = new[] { 10f, 15f, 20f, 30f } };
 
+        [Tooltip("Most litres a villager drinks (each villager 80–120 % of it). More sold — and wilder villagers.")]
+        public Track thirst = new Track { label = "Thirst", description = DefaultThirst, cost = new[] { 20f, 45f, 90f }, value = new[] { 4f, 6f, 9f, 13f } };
+
+        const string DefaultThirst = "Every villager drinks more before calling it a night: more wine sold — and drunker, wilder villagers.";
         const string DefaultSpeed = "Everyone on the team walks and sprints faster.";
         const string DefaultJump = "Everyone on the team jumps higher.";
         const string DefaultBucket = "Every bucket holds more grapes, juice and wine — fewer trips. Buckets on the ground grow too, nothing inside is lost.";
@@ -48,7 +53,7 @@ namespace Vineyard.Upgrades
         {
             var d = Get(u).description;
             if (!string.IsNullOrWhiteSpace(d)) return d;
-            return u == TeamUpgrade.Speed ? DefaultSpeed : u == TeamUpgrade.Jump ? DefaultJump : DefaultBucket;
+            return u == TeamUpgrade.Speed ? DefaultSpeed : u == TeamUpgrade.Jump ? DefaultJump : u == TeamUpgrade.Thirst ? DefaultThirst : DefaultBucket;
         }
 
         /// <summary>Value at the next level (same as now when maxed).</summary>
@@ -57,6 +62,7 @@ namespace Vineyard.Upgrades
         [SyncVar] int speedLevel;
         [SyncVar] int jumpLevel;
         [SyncVar] int bucketLevel;
+        [SyncVar] int thirstLevel;
 
         // World clock origin: server time when this session's host started. The day / night cycle counts from here,
         // so time only flows once the game is running (Mirror's server clock counts from app launch).
@@ -74,9 +80,9 @@ namespace Vineyard.Upgrades
         void OnEnable() => Instance = this;
         void OnDisable() { if (Instance == this) Instance = null; }
 
-        public Track Get(TeamUpgrade u) => u == TeamUpgrade.Speed ? speed : u == TeamUpgrade.Jump ? jump : bucket;
+        public Track Get(TeamUpgrade u) => u == TeamUpgrade.Speed ? speed : u == TeamUpgrade.Jump ? jump : u == TeamUpgrade.Thirst ? thirst : bucket;
 
-        public int Level(TeamUpgrade u) => u == TeamUpgrade.Speed ? speedLevel : u == TeamUpgrade.Jump ? jumpLevel : bucketLevel;
+        public int Level(TeamUpgrade u) => u == TeamUpgrade.Speed ? speedLevel : u == TeamUpgrade.Jump ? jumpLevel : u == TeamUpgrade.Thirst ? thirstLevel : bucketLevel;
 
         public bool IsMax(TeamUpgrade u) => Level(u) >= MaxLevel;
 
@@ -96,6 +102,8 @@ namespace Vineyard.Upgrades
 
         public static float SpeedMultiplier => Instance != null ? Instance.Value(TeamUpgrade.Speed) : 1f;
         public static float JumpMultiplier => Instance != null ? Instance.Value(TeamUpgrade.Jump) : 1f;
+        /// <summary>Most litres a villager drinks (before their own 80–120 %).</summary>
+        public static float ThirstLitres => Instance != null ? Instance.Value(TeamUpgrade.Thirst) : 4f;
         /// <summary>Team bucket capacity, never below <paramref name="fallback"/>.</summary>
         public static int BucketCapacity(int fallback) =>
             Instance != null ? Mathf.Max(fallback, Mathf.RoundToInt(Instance.Value(TeamUpgrade.Bucket))) : fallback;
@@ -115,6 +123,7 @@ namespace Vineyard.Upgrades
             {
                 case TeamUpgrade.Speed: speedLevel++; break;
                 case TeamUpgrade.Jump: jumpLevel++; break;
+                case TeamUpgrade.Thirst: thirstLevel++; break;
                 default: bucketLevel++; ServerApplyBucketCapacity(); break;
             }
             success = true; paid = cost;

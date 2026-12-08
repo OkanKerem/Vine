@@ -1,7 +1,8 @@
 namespace Vineyard.Winery
 {
     /// <summary>What a bucket (or a machine slot) holds. A bucket holds one type at a time.</summary>
-    public enum ResourceType : byte { Empty = 0, Grapes = 1, GrapeJuice = 2, Wine = 3 }
+    /// <remarks>Water comes from the stream and brings withered grapevines back.</remarks>
+    public enum ResourceType : byte { Empty = 0, Grapes = 1, GrapeJuice = 2, Wine = 3, Water = 4 }
 
     /// <summary>Which part of a station the player is aiming at.</summary>
     public enum InteractionPart : byte
@@ -77,11 +78,12 @@ namespace Vineyard.Winery
                 case ResourceType.Grapes: return "Grapes";
                 case ResourceType.GrapeJuice: return "Grape Juice";
                 case ResourceType.Wine: return "Wine";
+                case ResourceType.Water: return "Water";
                 default: return "Empty";
             }
         }
 
-        public static bool IsLiquid(this ResourceType t) => t == ResourceType.GrapeJuice || t == ResourceType.Wine;
+        public static bool IsLiquid(this ResourceType t) => t == ResourceType.GrapeJuice || t == ResourceType.Wine || t == ResourceType.Water;
 
         /// <summary>Fishing / fisherman / dinner table parts: hands-free, allowed with a tool in hand.</summary>
         public static bool IsLeisure(this InteractionPart p) => (byte)p >= 50;

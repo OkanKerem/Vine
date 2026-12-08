@@ -44,6 +44,7 @@ namespace Vineyard.Winery
         PlayerBuilder builder;
         Vineyard.Fishing.PlayerRod rod;
         UpgradeMenu menu;
+        PlayerVitals vitals;
         bool wasLocked;
         float nextClickTime;
         double lastServerRequest;
@@ -56,7 +57,11 @@ namespace Vineyard.Winery
             bucket = GetComponent<PlayerBucket>();
             builder = GetComponent<PlayerBuilder>();
             rod = GetComponent<Vineyard.Fishing.PlayerRod>();
+            vitals = GetComponent<PlayerVitals>();
         }
+
+        /// <summary>Tired players work slower (more time between two clicks).</summary>
+        float WorkSlowdown => vitals != null ? vitals.WorkSlowdown : 1f;
 
         /// <summary>Hammer in hand (single slot: no bucket).</summary>
         bool HandsOnHammer => builder != null && builder.HasHammer;
@@ -101,7 +106,7 @@ namespace Vineyard.Winery
             // 'wasLocked' skips the click that only re-captured the cursor.
             if (locked && wasLocked && mouse != null && mouse.leftButton.wasPressedThisFrame && Time.unscaledTime >= nextClickTime)
             {
-                nextClickTime = Time.unscaledTime + 0.2f;
+                nextClickTime = Time.unscaledTime + 0.2f * WorkSlowdown;
                 TryInteract();
             }
             var kb = Keyboard.current;
@@ -168,7 +173,7 @@ namespace Vineyard.Winery
         [Command]
         void CmdInteract(NetworkIdentity stationIdentity, InteractionPart part, int index)
         {
-            if (NetworkTime.time - lastServerRequest < serverMinInterval) return;   // spam / duplicate clicks
+            if (NetworkTime.time - lastServerRequest < serverMinInterval * WorkSlowdown) return;   // spam / duplicate clicks / tired
             lastServerRequest = NetworkTime.time;
             if (HandsOnTool && !ToolAllows(part)) return;                           // a hammer / rod can't work machines
             if (bucket.IsPouring) return;                                            // hands busy tipping the bucket
@@ -192,6 +197,8 @@ namespace Vineyard.Winery
             // Pickups are excluded: swapping for a less-full ground bucket also lowers Amount but pours nothing.
             if (ok && !IsPickup(part) && bucket.HasBucket && bucket.Amount < amountBefore)
                 bucket.ServerStartTransfer(typeBefore, station.PourPoint(target), station.netIdentity);
+            // Work wears you down (picking things up and leisure don't).
+            if (ok && vitals != null && !IsPickup(part) && !part.IsLeisure()) vitals.ServerWork();
             TargetFeedback(msg, ok, floatText, target.FeedbackPoint);
         }
 
@@ -237,7 +244,7 @@ namespace Vineyard.Winery
             if (NetworkTime.time - lastServerRequest < serverMinInterval) return;
             lastServerRequest = NetworkTime.time;
             var team = TeamUpgrades.Instance;
-            if (team == null || (byte)u > (byte)TeamUpgrade.Bucket) return;
+            if (team == null || (byte)u > (byte)TeamUpgrade.Thirst) return;
             string msg = team.ServerBuy(u, out bool ok, out float paid);
             TargetFeedback(msg, ok, ok ? $"-{GiantWineBottleController.FormatMoney(paid)}" : null, transform.position + transform.forward * 1.2f + Vector3.up * 1.7f);
         }

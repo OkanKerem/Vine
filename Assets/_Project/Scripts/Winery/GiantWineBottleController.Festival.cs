@@ -10,7 +10,7 @@ namespace Vineyard.Winery
         Preparing = 0,
         /// <summary>Goal reached: the festival starts when night falls.</summary>
         Ready = 1,
-        /// <summary>Festival night: fireworks, dancing villagers, a busy bar.</summary>
+        /// <summary>Festival night: fireworks, dancing villagers, thirstier villagers at the tap.</summary>
         Live = 2,
         /// <summary>The festival was held (dawn after the festival night). Play goes on.</summary>
         Over = 3,
@@ -21,7 +21,7 @@ namespace Vineyard.Winery
     /// make <see cref="festivalGoal"/> litres of wine for the village's Harvest Festival.
     ///
     /// Progress is <see cref="LitresPoured"/> (litres ever poured in), not the bottle level: the tap sells wine out
-    /// of the bottle, and serving customers must not push the festival back.
+    /// of the bottle, and the villagers buying it must not push the festival back.
     /// Host: moves the phase forward (goal reached → first night → dawn). Everyone: <see cref="FestivalDecor"/>
     /// decorates the square from the synced stage, the HUD shows the goal card and the banners.
     /// </summary>
@@ -61,6 +61,7 @@ namespace Vineyard.Winery
                 if (!decor) decor = gameObject.AddComponent<FestivalDecor>();
             }
             if (!isServer) return;
+            if (FestivalLive) Vineyard.NPC.Villager.ServerFestivalDirector(this);   // dancers in the square (Villager.Festival.cs)
 
             var cycle = Vineyard.World.DayNightCycle.Instance;
             float night = cycle != null ? cycle.Night : 1f;
@@ -131,6 +132,6 @@ namespace Vineyard.Winery
 
         /// <summary>One line with what the team did (festival banners).</summary>
         public string FestivalSummary =>
-            $"{litresPoured:N0} L made · {glassesSold:N0} {(glassesSold == 1 ? "glass" : "glasses")} served · {FormatMoney(money)} money";
+            $"{litresPoured:N0} L made · {litresSold:N0} L sold at the tap · {FormatMoney(money)} money";
     }
 }
