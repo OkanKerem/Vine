@@ -177,6 +177,7 @@ GameObject:
   - component: {fileID: 1873736636985739398}
   - component: {fileID: 3876386475018599546}
   - component: {fileID: 1967212684298757588}
+  - component: {fileID: 8829812640453772322}
   m_Layer: 0
   m_Name: NetworkPlayer
   m_TagString: Untagged
@@ -443,10 +444,41 @@ MonoBehaviour:
   syncDirection: 0
   syncMode: 0
   syncInterval: 0
-  pointsPerStrength: 4
-  soberPerSecond: 0.15
+  pointsPerStrength: 3.5
+  soberPerSecond: 1.1
   eatSober: 6
-  sipInterval: 0.8
+  sipInterval: 1
+--- !u!114 &8829812640453772322
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 648073698400143087}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01c8ef6b19a3d27458f815a89a6aec16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vineyard.Player.PlayerVitals
+  syncDirection: 0
+  syncMode: 0
+  syncInterval: 0
+  workCost: 0.7
+  restDelay: 12
+  restPerSecond: 0.35
+  seatedPerSecond: 1.5
+  drinkJoyPerTaste: 1
+  eatJoy: 8
+  heavyDrunk: 0.7
+  drunkMisery: 1.2
+  drunkDamage: 1
+  miseryDamage: 0.3
+  healPerSecond: 0.25
+  eatHeal: 12
+  tiredBelow: 35
+  tiredSpeed: 0.55
+  tiredWorkSlowdown: 3
+  greyBelow: 60
 --- !u!1 &672628982924559746
 GameObject:
   m_ObjectHideFlags: 0
@@ -764,6 +796,7 @@ MonoBehaviour:
   liquidMaxFill: 0.88
   juiceColor: {r: 0.52, g: 0.16, b: 0.55, a: 1}
   wineColor: {r: 0.46, g: 0.02, b: 0.07, a: 1}
+  waterColor: {r: 0.42, g: 0.62, b: 0.78, a: 1}
   viewModel: 1
   bobAmount: 0.012
   pourAngle: 115
@@ -2640,6 +2673,7 @@ MonoBehaviour:
   liquidMaxFill: 0.88
   juiceColor: {r: 0.52, g: 0.16, b: 0.55, a: 1}
   wineColor: {r: 0.46, g: 0.02, b: 0.07, a: 1}
+  waterColor: {r: 0.42, g: 0.62, b: 0.78, a: 1}
   viewModel: 0
   bobAmount: 0.012
   pourAngle: 115

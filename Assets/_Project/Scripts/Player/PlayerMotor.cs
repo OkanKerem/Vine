@@ -21,11 +21,13 @@ namespace Vineyard.Player
         public float VerticalVelocity { get; set; }
 
         Vineyard.Dining.PlayerSeat seat;
+        PlayerVitals vitals;
 
         void Awake()
         {
             Controller = GetComponent<CharacterController>();
             seat = GetComponent<Vineyard.Dining.PlayerSeat>();
+            vitals = GetComponent<PlayerVitals>();
         }
 
         /// <summary>Advance the character by one tick using the given input.</summary>
@@ -43,7 +45,9 @@ namespace Vineyard.Player
             Vector3 wish = yawRot * new Vector3(cmd.moveX, 0f, cmd.moveY);
             wish = Vector3.ClampMagnitude(wish, 1f);
             // Team upgrades (replicated levels): the host and the predicting client use the same values.
-            float speed = (cmd.sprint ? sprintSpeed : walkSpeed) * Vineyard.Upgrades.TeamUpgrades.SpeedMultiplier;
+            // Tired (low happiness, a synced value): slower.
+            float speed = (cmd.sprint ? sprintSpeed : walkSpeed) * Vineyard.Upgrades.TeamUpgrades.SpeedMultiplier
+                          * (vitals != null ? vitals.SpeedMultiplier : 1f);
 
             if (Controller.isGrounded)
             {

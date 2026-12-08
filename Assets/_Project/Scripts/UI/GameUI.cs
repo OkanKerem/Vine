@@ -8,7 +8,7 @@ namespace Vineyard.UI
     /// <summary>
     /// The game's UI as real scene objects (one uGUI Canvas, built by Tools > Vineyard > Setup UI, so it can be seen
     /// and adjusted in the editor). This component only holds the references; the gameplay scripts of the local
-    /// player (WineryHUD, UpgradeMenu, FishermanDialog, FishingMinigame, DrunkEffect, PlayerSeat, Clarinetist) fill
+    /// player (WineryHUD, UpgradeMenu, FishermanDialog, FishingMinigame, DrunkEffect, VitalsEffect, PlayerSeat, Clarinetist) fill
     /// it every frame. Without a GameUI in the scene they fall back to their old IMGUI drawing.
     /// </summary>
     [DisallowMultipleComponent]
@@ -58,6 +58,9 @@ namespace Vineyard.UI
         [Serializable] public class ListRefs { public GameObject root; public Text value, list; }
         [Serializable] public class ToastRefs { public CanvasGroup root; public Text title, sub; }
         [Serializable] public class NoteRefs { public GameObject root; public Text title, sub; }
+        [Serializable] public class VitalsRefs { public GameObject root; public Graphic healthIcon, happinessIcon; public Bar health, happiness; }
+        [Serializable] public class LidRefs { public Image top, bottom; }
+        [Serializable] public class VillagerTagRefs { public RectTransform root; public Text name, info, act; public Bar bar; }
 
         [Serializable]
         public class FishingRefs
@@ -118,6 +121,9 @@ namespace Vineyard.UI
         public Text buildHint, seatHint;
         public Text floaterTemplate;
         public MeterRefs drunk;
+        public VitalsRefs vitals;
+        public LidRefs lids;
+        public VillagerTagRefs villagerTag;
         public ListRefs fishBag;
         public ToastRefs drinkToast, fishBanner;
         public NoteRefs earNote;
@@ -149,7 +155,9 @@ namespace Vineyard.UI
             Show(prompt?.root, false); Show(chip?.root, false); Show(money?.root, false); Show(goal?.root, false);
             Show(hand?.root, false); Show(tip?.root ? tip.root.gameObject : null, false);
             Show(buildHint ? buildHint.gameObject : null, false); Show(seatHint ? seatHint.gameObject : null, false);
-            Show(drunk?.root, false); Show(fishBag?.root, false);
+            Show(drunk?.root, false); Show(fishBag?.root, false); Show(vitals?.root, false);
+            Show(lids?.top ? lids.top.gameObject : null, false); Show(lids?.bottom ? lids.bottom.gameObject : null, false);
+            Show(villagerTag?.root ? villagerTag.root.gameObject : null, false);
             Show(drinkToast?.root ? drinkToast.root.gameObject : null, false); Show(fishBanner?.root ? fishBanner.root.gameObject : null, false);
             Show(earNote?.root, false); Show(fishing?.root, false); Show(dialog?.root, false); Show(upgrades?.root, false);
         }
@@ -223,6 +231,16 @@ namespace Vineyard.UI
             foreach (var f in tx.GetType().GetFields())
                 if (!Equals(f.GetValue(tx), f.GetValue(ty))) return false;
             return true;
+        }
+
+        /// <summary>Canvas position of a world point (false when it is behind the camera).</summary>
+        public bool WorldToCanvas(Camera cam, Vector3 world, out Vector2 local)
+        {
+            local = default;
+            if (cam == null || canvasRect == null) return false;
+            Vector3 sp = cam.WorldToScreenPoint(world);
+            if (sp.z <= 0f) return false;
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, sp, null, out local);
         }
 
         // ------------------------------------------------------------------ floating texts ("+8 Grapes")

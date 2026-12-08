@@ -22,6 +22,14 @@ namespace Vineyard.Drinks
         [Range(1, 10)] public int drunkenness = 7;
         [Tooltip("How good it tastes (1 = awful, 10 = heavenly).")]
         [Range(1, 10)] public int taste = 8;
+        [Header("Selling (the giant bottle's tap)")]
+        [Tooltip("What a villager pays for one litre of it at the giant bottle's tap.")]
+        [Min(0)] public float pricePerLitre = 2f;
+        [Header("Recipe")]
+        [Tooltip("Litres made from one grape (Köpek Öldüren: 1 grape → 1 L).")]
+        [Min(0.01f)] public float litresPerGrape = 1f;
+        [Tooltip("How it is made, in a line (mixing comes later).")]
+        public string recipe = "Grapes → press → ferment";
         [Tooltip("Colour of the drink in a glass.")]
         public Color liquidColor = new Color(0.94f, 0.94f, 0.9f, 0.92f);
         [TextArea] public string description = "Aniseed spirit. Add water and it turns milky white: lion's milk.";
@@ -44,6 +52,10 @@ namespace Vineyard.Drinks
         }
 
         public static Drink Raki => Load("Raki");
+        /// <summary>The bottle's wine: Köpek Öldüren (Resources/Drinks/Wine).</summary>
         public static Drink Wine => Load("Wine");
+
+        /// <summary>"2 / L".</summary>
+        public string PriceText => $"{pricePerLitre:0.##} / L";
     }
 }

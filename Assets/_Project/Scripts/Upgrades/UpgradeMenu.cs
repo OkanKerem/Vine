@@ -14,8 +14,8 @@ namespace Vineyard.Upgrades
     ///
     ///  Hold [U] while aiming at a machine   buys that machine's next level, no window. The HUD chip under the
     ///                                       interaction prompt shows the hold progress (<see cref="HoldProgress"/>).
-    ///  [Tab]                                team upgrades: three cards (speed, jump, bucket), bought with a click
-    ///                                       or with [1] [2] [3]. [Tab] / [Esc] / ✕ closes.
+    ///  [Tab]                                team upgrades: four cards (speed, jump, bucket, thirst), bought with a
+    ///                                       click or with [1]–[4]. [Tab] / [Esc] / ✕ closes.
     /// </summary>
     public class UpgradeMenu : MonoBehaviour
     {
@@ -195,7 +195,7 @@ namespace Vineyard.Upgrades
             rows.Clear();
             var team = TeamUpgrades.Instance;
             if (team == null) return;
-            foreach (TeamUpgrade u in new[] { TeamUpgrade.Speed, TeamUpgrade.Jump, TeamUpgrade.Bucket })
+            foreach (TeamUpgrade u in new[] { TeamUpgrade.Speed, TeamUpgrade.Jump, TeamUpgrade.Bucket, TeamUpgrade.Thirst })
             {
                 var track = team.Get(u);
                 bool max = team.IsMax(u);
@@ -218,6 +218,9 @@ namespace Vineyard.Upgrades
                     case TeamUpgrade.Jump:
                         float jh = motor ? motor.jumpHeight : 1.2f;
                         r.stats.Add(new UpgradeStat("Height", max ? $"{jh * now:0.0} m" : $"{jh * now:0.0}", max ? null : $"{jh * next:0.0} m"));
+                        break;
+                    case TeamUpgrade.Thirst:
+                        r.stats.Add(new UpgradeStat("Max / villager", max ? $"{Mathf.RoundToInt(now)} L" : $"{Mathf.RoundToInt(now)}", max ? null : $"{Mathf.RoundToInt(next)} L"));
                         break;
                     default:
                         r.stats.Add(new UpgradeStat("Holds", max ? $"{Mathf.RoundToInt(now)} L" : $"{Mathf.RoundToInt(now)}", max ? null : $"{Mathf.RoundToInt(next)} L"));
@@ -451,7 +454,7 @@ namespace Vineyard.Upgrades
             else if (hovered >= 0) { footText = rows[hovered].description; footColor = Text; }
             else { footText = "Paid from the team money. Every player gets them."; footColor = Muted; }
             Label(new Rect(foot.x, foot.y, foot.width - 250f * ui, foot.height), footText, sBody, footColor);
-            Label(foot, $"<color=#{Hex(Gold)}>[1] [2] [3]</color> buy    <color=#{Hex(Gold)}>[Tab]</color> close", RichHint(), Muted);
+            Label(foot, $"<color=#{Hex(Gold)}>[1]–[4]</color> buy    <color=#{Hex(Gold)}>[Tab]</color> close", RichHint(), Muted);
 
             GUI.color = oldColor;
         }

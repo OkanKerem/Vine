@@ -6,15 +6,18 @@ namespace Vineyard.Winery
     /// <summary>
     /// The giant bottle in the square: final storage for wine. Players pour wine into the funnel; the host
     /// stores it and every client raises the bottle's WineLiquid mesh to the same level.
-    /// The output tap is reserved for future villager consumption (shows a hint only).
-    /// Every litre poured in earns the team <see cref="moneyPerLitre"/> (shared, host-authoritative).
+    /// Villagers come to the tap (mostly in the evening) and buy the wine litre by litre: that is the team's income,
+    /// at the drink's <see cref="Vineyard.Drinks.Drink.pricePerLitre"/> (<see cref="ServerSell"/>).
+    /// Pouring in pays <see cref="moneyPerLitre"/> (0: only the villagers pay).
     /// </summary>
     public class GiantWineBottleController : WineryStation
     {
         [Header("Tuning (upgrade-ready)")]
         [SyncVar] public int capacity = 10000;
-        [Tooltip("Money the team earns for every litre of wine poured into the bottle.")]
-        [SyncVar] public float moneyPerLitre = 1f;
+        [Tooltip("Money the team earns for every litre of wine poured into the bottle (0: the villagers pay when they drink it).")]
+        [SyncVar] public float moneyPerLitre = 0f;
+        [Tooltip("What the bottle holds and sells at the tap (a Drink prefab). Empty: Resources/Drinks/Wine (Köpek Öldüren).")]
+        public Vineyard.Drinks.Drink drink;
 
         [Header("Visuals (from the GiantWineTank model)")]
         public Transform wineLiquid;          // WineLiquid mesh
@@ -67,6 +70,62 @@ namespace Vineyard.Winery
 
         void OnEnable() => Instance = this;
         void OnDisable() { if (Instance == this) Instance = null; }
+
+        /// <summary>The drink in the bottle.</summary>
+        public Vineyard.Drinks.Drink Contents => drink ? drink : Vineyard.Drinks.Drink.Wine;
+        public string ContentsName => Contents ? Contents.displayName : "Wine";
+        public float PricePerLitre => Contents ? Contents.pricePerLitre : 2f;
+
+        Vector3 tapPoint, bodyCentre;
+        bool tapKnown;
+
+        /// <summary>World position of the tap (where villagers fill their cups).</summary>
+        public Vector3 TapPoint { get { FindTap(); return tapPoint; } }
+        /// <summary>Middle of the bottle's body (the tap points away from it).</summary>
+        public Vector3 BodyCentre { get { FindTap(); return bodyCentre; } }
+
+        void FindTap()
+        {
+            if (tapKnown) return;
+            tapKnown = true;
+            Vector3 tap = Vector3.zero, body = Vector3.zero;
+            int nt = 0, nb = 0;
+            if (interactables != null)
+                foreach (var i in interactables)
+                {
+                    if (!i) continue;
+                    if (i.part == InteractionPart.BottleTap) { tap += i.FeedbackPoint; nt++; }
+                    else if (i.part == InteractionPart.BottleBody) { body += RendererBounds(i.transform).center; nb++; }
+                }
+            bodyCentre = nb > 0 ? body / nb : (wineLiquid ? wineLiquid.position : transform.position);
+            tapPoint = nt > 0 ? tap / nt : bodyCentre;
+        }
+
+        /// <summary>
+        /// Host: a villager buys <paramref name="litres"/> from the tap. False when the bottle is dry.
+        /// The team gets the drink's price per litre; players nearby see the money float up from the tap.
+        /// </summary>
+        [Server]
+        public bool ServerSell(int litres, out double earned)
+        {
+            earned = 0;
+            int n = Mathf.Min(litres, wine);
+            if (n <= 0) return false;
+            wine -= n;
+            earned = n * (double)PricePerLitre;
+            money += earned;
+            RpcSold(earned);
+            return true;
+        }
+
+        [ClientRpc]
+        void RpcSold(double earned)
+        {
+            var local = PlayerInteractor.Local;
+            if (local == null || earned <= 0) return;
+            Vector3 at = TapPoint + Vector3.up * 0.4f;
+            if ((local.transform.position - at).sqrMagnitude < 45f * 45f) local.ShowFloatingText(at, $"+{FormatMoney(earned)} Money");
+        }
 
         public static string FormatMoney(double m) => System.Math.Round(m).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
         public float Fill => capacity > 0 ? wine / (float)capacity : 0f;
@@ -126,7 +185,7 @@ namespace Vineyard.Winery
         public override Vector3 PourPoint(WineryInteractable target) =>
             target != null && target.part == InteractionPart.BottleFunnel ? PourPointOf("WineInput_Funnel", target) : base.PourPoint(target);
 
-        string Status =>$"{wine} / {capacity} L · {Mathf.RoundToInt(Fill * 100)}% FULL";
+        string Status => $"{ContentsName} {wine} / {capacity} L · {Mathf.RoundToInt(Fill * 100)}% FULL";
 
         public override InteractionPrompt GetPrompt(WineryInteractable target, PlayerBucket bucket)
         {
@@ -138,9 +197,10 @@ namespace Vineyard.Winery
                     if (bucket.Type != ResourceType.Wine)
                         return Blocked(title, Status, bucket.Type == ResourceType.Empty ? BringHint(bucket, "wine") : HoldsOther(bucket), Fill);
                     int pour = Mathf.Min(bucket.Amount, capacity - wine);
-                    return Action(title, Status, $"Pour Wine Into Bottle — {pour} L (+{FormatMoney(pour * moneyPerLitre)} money)", Fill);
+                    return Action(title, Status, moneyPerLitre > 0f ? $"Pour Wine Into Bottle — {pour} L (+{FormatMoney(pour * moneyPerLitre)} money)"
+                                                                     : $"Pour Wine Into Bottle — {pour} L", Fill);
                 case InteractionPart.BottleTap:
-                    return Blocked("Wine Tap", Status, "For the villagers — coming soon", Fill);
+                    return Blocked("Wine Tap", Status, $"Villagers buy {ContentsName} here — {FormatPrice(PricePerLitre)} / L, mostly in the evening", Fill);
                 default:
                     return Blocked(title, Status, bucket.Type == ResourceType.Wine ? "Pour at the copper funnel" : "Fill me with wine!", Fill);
             }
@@ -159,10 +219,18 @@ namespace Vineyard.Winery
             lastPourTime = Now;
             double earned = n * (double)moneyPerLitre;
             money += earned;
-            success = true; floatText = $"+{FormatMoney(earned)} Money";
-            return wine >= capacity ? $"Poured {n} L (+{FormatMoney(earned)} money) — the bottle is FULL!"
-                                    : $"Poured {n} L (+{FormatMoney(earned)} money) — bottle {Mathf.RoundToInt(Fill * 100)}% full";
+            success = true;
+            if (earned > 0)
+            {
+                floatText = $"+{FormatMoney(earned)} Money";
+                return wine >= capacity ? $"Poured {n} L (+{FormatMoney(earned)} money) — the bottle is FULL!"
+                                        : $"Poured {n} L (+{FormatMoney(earned)} money) — bottle {Mathf.RoundToInt(Fill * 100)}% full";
+            }
+            floatText = $"+{n} L {ContentsName}";
+            return wine >= capacity ? $"Poured {n} L — the bottle is FULL!" : $"Poured {n} L — bottle {Mathf.RoundToInt(Fill * 100)}% full";
         }
+
+        static string FormatPrice(float p) => p.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
         /// <summary>Takes <paramref name="amount"/> from the team money (build system). False if there is not enough.</summary>
         [Server]

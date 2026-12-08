@@ -63,7 +63,10 @@ namespace Vineyard.Winery
                         Show("juice", "Carry the juice to the Fermentation Machine and pour it into the input.");
                         break;
                     case ResourceType.Wine:
-                        Show("wine", "Pour the wine into the Giant Wine Bottle through its copper funnel.");
+                        Show("wine", "Pour the wine into the Giant Wine Bottle through its copper funnel. The villagers buy it at the tap — mostly in the evening.");
+                        break;
+                    case ResourceType.Water:
+                        Show("water", "Pour the water on a withered grapevine to bring it back.");
                         break;
                 }
             }

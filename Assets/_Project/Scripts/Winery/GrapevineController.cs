@@ -24,6 +24,13 @@ namespace Vineyard.Winery
         public Transform[] bunches;
         public Transform foliage;            // wobbles when harvested
 
+        [Header("Withered (a drunk villager peed on it)")]
+        [Tooltip("Assets/Grapevine_Withered.fbx (set by Tools > Vineyard > Setup Village Drinking).")]
+        public GameObject witheredModel;
+        [Tooltip("The withered model's transform relative to this vine (the two FBX roots differ).")]
+        public Quaternion witheredRotation = Quaternion.identity;
+        public Vector3 witheredScale = Vector3.one;
+
         [Header("Harvest flight (vine -> bucket)")]
         public float flightSeconds = 0.32f;
         public float flightStagger = 0.04f;
@@ -108,6 +115,53 @@ namespace Vineyard.Winery
         }
 
         public void PlayHarvestFeedback() { wobble = 1f; foliageAtRest = false; }
+
+        // ------------------------------------------------------------------ withered
+
+        bool withered;
+        GameObject witheredInstance;
+        Renderer[] ownRenderers;
+
+        public bool Withered => withered;
+
+        /// <summary>Swaps the living vine for the withered model (made on first use, kept hidden afterwards).</summary>
+        public void SetWithered(bool on)
+        {
+            if (on == withered) return;
+            withered = on;
+            if (ownRenderers == null) ownRenderers = GetComponentsInChildren<Renderer>(true);
+            if (on && witheredInstance == null && witheredModel != null)
+            {
+                witheredInstance = Instantiate(witheredModel, transform);
+                witheredInstance.name = "Withered (runtime)";
+                var t = witheredInstance.transform;
+                t.localPosition = Vector3.zero;
+                t.localRotation = witheredRotation;
+                t.localScale = witheredScale;
+                foreach (var c in witheredInstance.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                // Keep the spawn points empty: no bunches on a dead vine.
+            }
+            // Without a withered model the living one stays, just without grapes.
+            if (witheredInstance == null) return;
+            witheredInstance.SetActive(on);
+            foreach (var r in ownRenderers) if (r) r.enabled = !on;
+        }
+
+        /// <summary>A copy of one of this vine's bunches at its full size (a villager's snack), or null.</summary>
+        public GameObject CopyBunch()
+        {
+            for (int i = 0; i < bunches.Length; i++)
+            {
+                if (!bunches[i]) continue;
+                var copy = Instantiate(bunches[i].gameObject);
+                copy.SetActive(true);
+                var p = bunches[i].parent;
+                copy.transform.localScale = p ? Vector3.Scale(p.lossyScale, bunchScale[i]) : bunchScale[i];
+                foreach (var r in copy.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+                return copy;
+            }
+            return null;
+        }
 
         /// <summary>
         /// Harvest went from <paramref name="before"/> to <paramref name="after"/> grapes: the picked bunches leave

@@ -26,9 +26,11 @@ namespace Vineyard.NPC
     /// All:    procedural limb swing (from the observed movement, so it works on clients that have no agent)
     ///         and a head that follows the nearest player.
     /// Spawned by the host from Resources/Villager (registered in <see cref="Vineyard.Networking.GameNetworkManager"/>).
+    /// Drinking at the giant bottle and what drunk villagers get up to: Villager.Drinking.cs (host) and
+    /// Villager.Fx.cs (poses and effects on every client).
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
-    public class Villager : NetworkBehaviour
+    public partial class Villager : NetworkBehaviour
     {
         public const string ResourcePath = "Villager";
 
@@ -43,6 +45,8 @@ namespace Vineyard.NPC
         public VillagerTint[] tints;
         public GameObject[] hats;
         public GameObject beard, moustache, apron, bag, basket;
+        [Tooltip("The vines' grape bunch (Assets/GrapeBunch.fbx): what a drunk villager eats off your vines. Set by Setup Village Drinking.")]
+        public GameObject grapeBunch;
 
         [Header("Wander")]
         public float walkSpeed = 1.15f;
@@ -92,10 +96,15 @@ namespace Vineyard.NPC
             if (head) headRest = head.localRotation;
             model = transform.childCount > 0 ? transform.GetChild(0) : null;
             if (model) modelRest = model.localPosition;
+            InitFx();
         }
 
         void OnEnable() => All.Add(this);
-        void OnDisable() => All.Remove(this);
+        void OnDisable()
+        {
+            All.Remove(this);
+            ReleaseTapSlot();
+        }
 
         public override void OnStartServer()
         {
@@ -279,6 +288,8 @@ namespace Vineyard.NPC
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 120f * Time.deltaTime);
                 return;
             }
+            // Drinking at the tap, swimming, dancing...: the activity drives the villager (Villager.Drinking.cs).
+            if (ServerDrinkTick()) return;
             if (!agent.enabled || !agent.isOnNavMesh) return;
             float now = Time.time;
 
@@ -311,6 +322,8 @@ namespace Vineyard.NPC
                 idleUntil = Mathf.Max(idleUntil, now + 0.5f);
             }
 
+            // Thirsty (mostly in the evening) or drunk enough to get up to something.
+            if (now >= idleUntil && ServerTryStartActivity()) return;
             if (now >= idleUntil && TryPickDestination(out var target))
             {
                 agent.SetDestination(target);
@@ -374,7 +387,8 @@ namespace Vineyard.NPC
             float instSpeed = Mathf.Min(delta.magnitude / dt, 4f);
             speed = Mathf.Lerp(speed, instSpeed, 1f - Mathf.Exp(-10f * dt));
 
-            float k = Mathf.Clamp01(speed / Mathf.Max(walkSpeed, 0.1f));
+            // Up to 1.4 when running (drunk villagers sprint around).
+            float k = Mathf.Clamp(speed / Mathf.Max(walkSpeed, 0.1f), 0f, 1.4f);
             phase += speed * stepsPerMetre * Mathf.PI * dt;
             if (k < 0.05f) phase = Mathf.MoveTowards(phase % Mathf.PI, 0f, dt * 3f);   // settle into a standing pose
             float swing = Mathf.Sin(phase);
@@ -402,6 +416,8 @@ namespace Vineyard.NPC
                 }
                 head.localRotation = Quaternion.Slerp(head.localRotation, target, 1f - Mathf.Exp(-6f * dt));
             }
+
+            AnimateActivity(dt);
         }
 
         // ------------------------------------------------------------------ spawning (server)
