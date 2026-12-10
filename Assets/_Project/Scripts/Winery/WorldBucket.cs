@@ -16,6 +16,7 @@ namespace Vineyard.Winery
         [SyncVar] ResourceType type;
         [SyncVar] int amount;
         [SyncVar] int capacity = 10;
+        [SyncVar] string drink = "";
 
         public ResourceType Type => amount > 0 ? type : ResourceType.Empty;
         public int Amount => amount;
@@ -27,7 +28,7 @@ namespace Vineyard.Winery
         static GameObject prefab;
         public static GameObject Prefab => prefab != null ? prefab : prefab = Resources.Load<GameObject>(ResourcePath);
 
-        string Contents => amount > 0 ? $"{type.Label()} · {amount}/{capacity}{(type.IsLiquid() ? " L" : "")}" : "Empty";
+        string Contents => amount > 0 ? $"{PlayerBucket.ContentsName(type, drink)} · {amount}/{capacity}{(type.IsLiquid() ? " L" : "")}" : "Empty";
 
         public override InteractionPrompt GetPrompt(WineryInteractable target, PlayerBucket bucket)
         {
@@ -49,7 +50,7 @@ namespace Vineyard.Winery
             if (PlayerHands.HoldsTool(bucket))
             {
                 if (bucket.HasBucket || !PlayerHands.ServerDropHeld(bucket, transform.position, transform.eulerAngles.y)) return null;
-                bucket.ServerGiveBucket(type, amount, capacity);
+                bucket.ServerGiveBucket(type, amount, capacity, drink);
                 NetworkServer.Destroy(gameObject);
                 success = true;
                 return "Picked up the bucket";
@@ -57,14 +58,14 @@ namespace Vineyard.Winery
 
             if (bucket.HasBucket)
             {
-                if (!bucket.ServerTakeBucket(out var t, out int n, out int cap)) return null;
-                bucket.ServerGiveBucket(type, amount, capacity);
-                type = n > 0 ? t : ResourceType.Empty; amount = n; capacity = cap;
+                if (!bucket.ServerTakeBucket(out var t, out int n, out int cap, out string d)) return null;
+                bucket.ServerGiveBucket(type, amount, capacity, drink);
+                type = n > 0 ? t : ResourceType.Empty; amount = n; capacity = cap; drink = n > 0 ? d : "";
                 success = true;
                 return "Swapped buckets";
             }
 
-            bucket.ServerGiveBucket(type, amount, capacity);
+            bucket.ServerGiveBucket(type, amount, capacity, drink);
             NetworkServer.Destroy(gameObject);
             success = true;
             return "Picked up the bucket";
@@ -75,7 +76,7 @@ namespace Vineyard.Winery
 
         /// <summary>Host: place a bucket on the ground with the given contents.</summary>
         [Server]
-        public static WorldBucket ServerSpawn(Vector3 position, float yaw, ResourceType t, int n, int cap)
+        public static WorldBucket ServerSpawn(Vector3 position, float yaw, ResourceType t, int n, int cap, string drinkId = "")
         {
             if (Prefab == null) { Debug.LogError($"[Winery] Resources/{ResourcePath} prefab missing — run Tools > Vineyard > Setup Winery Gameplay."); return null; }
             var go = Instantiate(Prefab, position, Quaternion.Euler(0f, yaw, 0f));
@@ -83,6 +84,7 @@ namespace Vineyard.Winery
             wb.capacity = Vineyard.Upgrades.TeamUpgrades.BucketCapacity(Mathf.Max(1, cap));
             wb.amount = Mathf.Clamp(n, 0, wb.capacity);
             wb.type = wb.amount > 0 ? t : ResourceType.Empty;
+            wb.drink = wb.amount > 0 ? drinkId ?? "" : "";
             NetworkServer.Spawn(go);
             return wb;
         }

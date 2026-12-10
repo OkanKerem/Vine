@@ -85,6 +85,7 @@ namespace Vineyard.Winery
             Local = this;
             // The upgrade UI is local-only: added here so the player prefab needs no extra setup.
             menu = GetComponent<UpgradeMenu>() ?? gameObject.AddComponent<UpgradeMenu>();
+            if (GetComponent<Vineyard.Recipes.RecipeBookPanel>() == null) gameObject.AddComponent<Vineyard.Recipes.RecipeBookPanel>();
         }
 
         public override void OnStopLocalPlayer()
@@ -278,8 +279,8 @@ namespace Vineyard.Winery
             if (HandsOnTool || !bucket.HasBucket || bucket.IsBusy || WorldBucket.Prefab == null) return;
             Vector3 fwd = transform.forward;
             Vector3 spot = WorldBucket.FindGroundSpot(transform.position, fwd, 0.85f);
-            if (!bucket.ServerTakeBucket(out var t, out int n, out int cap)) return;
-            WorldBucket.ServerSpawn(spot, transform.eulerAngles.y + 180f, t, n, cap);
+            if (!bucket.ServerTakeBucket(out var t, out int n, out int cap, out string d)) return;
+            WorldBucket.ServerSpawn(spot, transform.eulerAngles.y + 180f, t, n, cap, d);
             TargetFeedback("Put the bucket down", true, null, Vector3.zero);
         }
 

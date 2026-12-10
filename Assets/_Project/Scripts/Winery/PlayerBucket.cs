@@ -15,6 +15,8 @@ namespace Vineyard.Winery
         [SyncVar] ResourceType type = ResourceType.Empty;
         [SyncVar] int amount;
         [SyncVar] [SerializeField] int capacity = 10;
+        /// <summary>Which drink a <see cref="ResourceType.Cocktail"/> is (a Resources/Drinks id), else empty.</summary>
+        [SyncVar] string drink = "";
 
         public bool HasBucket => hasBucket;
         public ResourceType Type => hasBucket && amount > 0 ? type : ResourceType.Empty;
@@ -22,6 +24,22 @@ namespace Vineyard.Winery
         public int Capacity => capacity;
         public int Free => hasBucket ? Mathf.Max(0, capacity - amount) : 0;
         public float Fill => hasBucket && capacity > 0 ? amount / (float)capacity : 0f;
+        /// <summary>The drink id carried along with the contents ("" for plain resources).</summary>
+        public string DrinkId => Type == ResourceType.Empty ? "" : drink ?? "";
+        /// <summary>The drink in the bucket: the mixer's drink for a cocktail, Köpek Öldüren for wine, else null.</summary>
+        public Vineyard.Drinks.Drink Drink => ContentsDrink(Type, DrinkId);
+        /// <summary>"Sex on the Beach" for a cocktail, else the resource's name.</summary>
+        public string ContentsLabel => ContentsName(Type, DrinkId);
+
+        public static Vineyard.Drinks.Drink ContentsDrink(ResourceType t, string drinkId) =>
+            t == ResourceType.Wine ? Vineyard.Drinks.Drink.Wine
+            : t == ResourceType.Cocktail && !string.IsNullOrEmpty(drinkId) ? Vineyard.Drinks.Drink.Load(drinkId) : null;
+
+        public static string ContentsName(ResourceType t, string drinkId)
+        {
+            var d = t == ResourceType.Cocktail ? ContentsDrink(t, drinkId) : null;
+            return d != null ? d.displayName : t.Label();
+        }
 
         [Header("Presentation")]
         [Tooltip("First-person bucket under the camera (enabled for the local player only).")]
@@ -71,14 +89,23 @@ namespace Vineyard.Winery
         /// <summary>True if <paramref name="t"/> can be added without mixing resources.</summary>
         public bool CanHold(ResourceType t) => hasBucket && (amount == 0 || type == t);
 
+        /// <summary>True if <paramref name="t"/> of drink <paramref name="drinkId"/> can be added without mixing drinks.</summary>
+        public bool CanHold(ResourceType t, string drinkId) => CanHold(t) && (amount == 0 || (drink ?? "") == (drinkId ?? ""));
+
         /// <summary>Adds up to <paramref name="max"/> units. Returns how many were added.</summary>
         [Server]
-        public int ServerAdd(ResourceType t, int max)
+        public int ServerAdd(ResourceType t, int max) => ServerAdd(t, max, "");
+
+        /// <summary>Adds up to <paramref name="max"/> units of drink <paramref name="drinkId"/> (a cocktail). Returns how many were added.</summary>
+        [Server]
+        public int ServerAdd(ResourceType t, int max, string drinkId)
         {
-            if (t == ResourceType.Empty || max <= 0 || !CanHold(t)) return 0;
+            drinkId ??= "";
+            if (t == ResourceType.Empty || max <= 0 || !CanHold(t, drinkId)) return 0;
             int n = Mathf.Min(max, Free);
             if (n <= 0) return 0;
             type = t;
+            drink = drinkId;
             amount += n;
             return n;
         }
@@ -90,7 +117,7 @@ namespace Vineyard.Winery
             if (!hasBucket || amount <= 0 || type != t || max <= 0) return 0;
             int n = Mathf.Min(max, amount);
             amount -= n;
-            if (amount == 0) type = ResourceType.Empty;
+            if (amount == 0) { type = ResourceType.Empty; drink = ""; }
             return n;
         }
 
@@ -124,6 +151,7 @@ namespace Vineyard.Winery
             pourStart = NetworkTime.time;
             amount = 0;
             type = ResourceType.Empty;
+            drink = "";
             return true;
         }
 
@@ -192,23 +220,29 @@ namespace Vineyard.Winery
 
         /// <summary>Hands the bucket over (contents and capacity) and leaves the player empty-handed.</summary>
         [Server]
-        public bool ServerTakeBucket(out ResourceType t, out int n, out int cap)
+        public bool ServerTakeBucket(out ResourceType t, out int n, out int cap) => ServerTakeBucket(out t, out n, out cap, out _);
+
+        /// <summary>Hands the bucket over with its drink id (a cocktail keeps what it is on the ground).</summary>
+        [Server]
+        public bool ServerTakeBucket(out ResourceType t, out int n, out int cap, out string drinkId)
         {
-            t = Type; n = amount; cap = capacity;
+            t = Type; n = amount; cap = capacity; drinkId = DrinkId;
             if (!hasBucket || IsBusy) return false;
             hasBucket = false;
             amount = 0;
             type = ResourceType.Empty;
+            drink = "";
             return true;
         }
 
         /// <summary>The player now carries a bucket with these contents.</summary>
         [Server]
-        public void ServerGiveBucket(ResourceType t, int n, int cap)
+        public void ServerGiveBucket(ResourceType t, int n, int cap, string drinkId = "")
         {
             capacity = Mathf.Max(1, cap);
             amount = Mathf.Clamp(n, 0, capacity);
             type = amount > 0 ? t : ResourceType.Empty;
+            drink = amount > 0 ? drinkId ?? "" : "";
             hasBucket = true;
         }
 

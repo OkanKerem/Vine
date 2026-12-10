@@ -29,7 +29,8 @@ namespace Vineyard.EditorTools
         const string DayNightOnlyFlag = "Vineyard.WineryLoopTest.DayNightOnly";
         const string TavernOnlyFlag = "Vineyard.WineryLoopTest.TavernOnly";
         const string FestivalOnlyFlag = "Vineyard.WineryLoopTest.FestivalOnly";
-        static bool dayNightOnly, tavernOnly, festivalOnly;
+        const string RecipesOnlyFlag = "Vineyard.WineryLoopTest.RecipesOnly";
+        static bool dayNightOnly, tavernOnly, festivalOnly, recipesOnly;
         static double hostStartedAt;
         const string ScenePath = "Assets/_Project/Scenes/Village.unity";
         const string LogPath = "Logs/WineryLoopTest.txt";
@@ -48,6 +49,8 @@ namespace Vineyard.EditorTools
                     SessionState.SetBool(TavernOnlyFlag, false);
                     festivalOnly = SessionState.GetBool(FestivalOnlyFlag, false);
                     SessionState.SetBool(FestivalOnlyFlag, false);
+                    recipesOnly = SessionState.GetBool(RecipesOnlyFlag, false);
+                    SessionState.SetBool(RecipesOnlyFlag, false);
                     Begin();
                 }
             };
@@ -86,6 +89,16 @@ namespace Vineyard.EditorTools
             return Run();
         }
 
+        /// <summary>Only the recipes section: market stall, mixer, cocktails, recipe book (fast iteration).</summary>
+        [MenuItem("Tools/Vineyard/Run Recipes Test (Play Mode)")]
+        public static void RunRecipesMenu() => RunRecipesOnly();
+
+        public static string RunRecipesOnly()
+        {
+            SessionState.SetBool(RecipesOnlyFlag, true);
+            return Run();
+        }
+
         public static string Run()
         {
             if (EditorApplication.isPlaying) return "already playing";
@@ -107,7 +120,7 @@ namespace Vineyard.EditorTools
             log = new StringBuilder();
             pass = fail = 0;
             Directory.CreateDirectory(ShotDir);
-            Log($"Winery loop test {DateTime.Now:yyyy-MM-dd HH:mm:ss}{(dayNightOnly ? " (day / night only)" : tavernOnly ? " (tavern only)" : festivalOnly ? " (festival only)" : "")}");
+            Log($"Winery loop test {DateTime.Now:yyyy-MM-dd HH:mm:ss}{(dayNightOnly ? " (day / night only)" : tavernOnly ? " (tavern only)" : festivalOnly ? " (festival only)" : recipesOnly ? " (recipes only)" : "")}");
             // Pin midday so the gameplay checks and screenshots don't depend on the clock.
             Vineyard.World.DayNightCycle.OverrideTime01 = 0.5f;
             routine = Steps();
@@ -274,6 +287,11 @@ namespace Vineyard.EditorTools
             if (festivalOnly)
             {
                 foreach (var s in FestivalChecks()) yield return s;
+                yield break;
+            }
+            if (recipesOnly)
+            {
+                foreach (var s in RecipeChecks()) yield return s;
                 yield break;
             }
 
@@ -678,6 +696,7 @@ namespace Vineyard.EditorTools
             Check("Full liquid stays inside the straight part of the glass", lr.bounds.max.y < glassTop - 2.5f, $"liquid top {lr.bounds.max.y:F2}, glass top {glassTop:F2}");
 
             foreach (var s in TavernChecks()) yield return s;
+            foreach (var s in RecipeChecks()) yield return s;
             foreach (var s in DayNightChecks()) yield return s;
             foreach (var s in FestivalChecks()) yield return s;   // last: it leaves the square decorated
 

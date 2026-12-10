@@ -45,11 +45,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0eb706f091fad394282c1bc0ac90c313, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Vineyard.Drinks.Drink
-  displayName: "Rak\u0131"
+  displayName: Fisherman's Tears
   amount: 8
   price: 15
   drunkenness: 7
   taste: 8
+  pricePerLitre: 2
+  litresPerGrape: 1
+  recipe: "Red Grapes + Anise: Press \u2192 Ferment \u2192 Distill"
+  kind: "Rak\u0131"
+  ingredients: 010a
+  steps: 000102
+  bookOrder: 4
   liquidColor: {r: 0.94, g: 0.94, b: 0.9, a: 0.92}
   description: 'Aniseed spirit. Add water and it turns milky white: lion''s milk.'
 --- !u!1001 &4710027331122254758

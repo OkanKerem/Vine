@@ -55,8 +55,8 @@ namespace Vineyard.Winery
             if (weapon != null && weapon.HasWeapon && weapon.ServerTake(out var kind)) WorldWeapon.ServerSpawn(position, yaw, kind);
             if (bucket.HasBucket)
             {
-                if (!bucket.ServerTakeBucket(out var t, out int n, out int cap)) return false;
-                WorldBucket.ServerSpawn(position, yaw, t, n, cap);
+                if (!bucket.ServerTakeBucket(out var t, out int n, out int cap, out string d)) return false;
+                WorldBucket.ServerSpawn(position, yaw, t, n, cap, d);
             }
             return true;
         }
