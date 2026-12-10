@@ -718,7 +718,16 @@ namespace Vineyard.EditorTools
             var vs = Vineyard.NPC.Villager.All.Where(v => v).ToList();
             Check("Host spawned villagers", vs.Count >= 8, $"{vs.Count} villagers");
             if (vs.Count == 0) yield break;
-            Check("Every villager stands on the NavMesh", vs.All(v => UnityEngine.AI.NavMesh.SamplePosition(v.transform.position, out _, 0.6f, UnityEngine.AI.NavMesh.AllAreas)));
+            // Stationary villagers (bartender, fisherman) have no agent and may stand off the NavMesh by design.
+            var offMesh = vs.Where(v => !v.stationary && !UnityEngine.AI.NavMesh.SamplePosition(v.transform.position, out _, 0.6f, UnityEngine.AI.NavMesh.AllAreas)).ToList();
+            Check("Every villager stands on the NavMesh", offMesh.Count == 0,
+                string.Join("; ", offMesh.Select(v =>
+                {
+                    var p = v.transform.position;
+                    var near = UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 50f, UnityEngine.AI.NavMesh.AllAreas) ? $"nearest mesh {Vector3.Distance(p, hit.position):F2} m at {hit.position:F1}" : "no mesh within 50 m";
+                    var agent = v.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    return $"{v.name} at {p:F1}, {near}, agent {(agent ? (agent.enabled ? (agent.isOnNavMesh ? "on" : "off") : "disabled") : "none")}";
+                })));
             var looks = vs.Select(v => v.LookName).Distinct().ToList();
             Check("Villagers look different (hats / extras)", looks.Count >= 3, string.Join(", ", vs.Select(v => v.LookName)));
             var shirts = vs.Select(v => v.GetComponentsInChildren<Renderer>().First(r => r.name == "Body").sharedMaterial.name).Distinct().Count();
