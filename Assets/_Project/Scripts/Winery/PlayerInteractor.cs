@@ -43,6 +43,7 @@ namespace Vineyard.Winery
         PlayerBucket bucket;
         PlayerBuilder builder;
         Vineyard.Fishing.PlayerRod rod;
+        Vineyard.Guard.PlayerWeapon weapon;
         UpgradeMenu menu;
         PlayerVitals vitals;
         bool wasLocked;
@@ -57,6 +58,7 @@ namespace Vineyard.Winery
             bucket = GetComponent<PlayerBucket>();
             builder = GetComponent<PlayerBuilder>();
             rod = GetComponent<Vineyard.Fishing.PlayerRod>();
+            weapon = GetComponent<Vineyard.Guard.PlayerWeapon>();
             vitals = GetComponent<PlayerVitals>();
         }
 
@@ -67,8 +69,10 @@ namespace Vineyard.Winery
         bool HandsOnHammer => builder != null && builder.HasHammer;
         /// <summary>Fishing rod in hand (single slot: no bucket).</summary>
         bool HandsOnRod => rod != null && rod.HasRod;
+        /// <summary>Club / slingshot in hand (single slot: no bucket).</summary>
+        bool HandsOnWeapon => weapon != null && weapon.HasWeapon;
         /// <summary>A tool in hand: only ground items (swap) and hands-free leisure parts can be used.</summary>
-        bool HandsOnTool => HandsOnHammer || HandsOnRod;
+        bool HandsOnTool => HandsOnHammer || HandsOnRod || HandsOnWeapon;
 
         static bool IsPickup(InteractionPart part) => part.IsPickup();
         static bool ToolAllows(InteractionPart part) => part.IsPickup() || part.IsLeisure();
@@ -115,6 +119,7 @@ namespace Vineyard.Winery
             {
                 if (HandsOnHammer) builder.RequestDropHammer();
                 else if (HandsOnRod) rod.RequestDropRod();
+                else if (HandsOnWeapon) weapon.RequestDrop();
                 else RequestDropBucket();
             }
             wasLocked = locked;

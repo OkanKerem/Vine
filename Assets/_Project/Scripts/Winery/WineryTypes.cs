@@ -12,13 +12,18 @@ namespace Vineyard.Winery
         PressInput = 10, PressHandle = 11, PressOutput = 12,
         FermenterInput = 20, FermenterOutput = 21,
         BottleFunnel = 30, BottleBody = 31, BottleTap = 32,
+        // The bar (meyhane): wine from the bucket into its stock (the counter or the bartender).
+        BarStock = 34,
         BucketPickup = 40,
         HammerPickup = 41,
         RodPickup = 42,
+        WeaponPickup = 43,
         // 50+: leisure (fishing, the fisherman, the dinner table). None of them touch the bucket, and they can be used
         // with a tool (hammer / rod) in hand.
         FishingWater = 50, FishermanSell = 51, FishermanTalk = 52, FishermanRakiBalik = 53, RodRack = 54, FishermanFinish = 55, ClarinetEar = 56,
         Chair = 60, Glass = 61, Plate = 62, TableBottle = 63,
+        // The guard's rack by the vineyard (club / slingshot): usable with a tool in hand (it swaps).
+        WeaponRack = 57,
     }
 
     /// <summary>Anything that shows bucket contents (the carried bucket, or one standing on the ground).</summary>
@@ -90,7 +95,8 @@ namespace Vineyard.Winery
 
         /// <summary>Things lying on the ground that go into the hand (swapping whatever is held).</summary>
         public static bool IsPickup(this InteractionPart p) =>
-            p == InteractionPart.BucketPickup || p == InteractionPart.HammerPickup || p == InteractionPart.RodPickup;
+            p == InteractionPart.BucketPickup || p == InteractionPart.HammerPickup || p == InteractionPart.RodPickup
+            || p == InteractionPart.WeaponPickup;
 
         /// <summary>"8 Grapes", "10 L Wine".</summary>
         public static string Amount(this ResourceType t, int n) => t.IsLiquid() ? $"{n} L {t.Label()}" : $"{n} {t.Label()}";

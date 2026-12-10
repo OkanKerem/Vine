@@ -42,6 +42,11 @@ namespace Vineyard.NPC
             /* Hugged  */ new[] { "Uh… okay?", "Do I know you?", "Abi, enough…", "Personal space!", "You smell like wine." },
             /* MustPee */ new[] { "Gotta go, gotta go!", "Acil durum!", "Where's a wall…", "Too much wine…" },
             /* NoWine  */ new[] { "No wine?!", "An empty bottle? Shame!", "Call this a winery?" },
+            /* Ouch    */ new[] { "Ouch! What did I do?!", "Ay! Deli misin?!", "Hey! I was just walking!", "Ne yaptım ben?!", "I'll tell the muhtar!" },
+            /* Caught  */ new[] { "Okay, okay, I'm going!", "It was only one grape!", "Kaçııın!", "I didn't see a thing!", "Ay ay ay! Tamam!" },
+            /* Shooed  */ new[] { "Ouch! I'm going, I'm going!", "Hic— ow!", "No need to hit!", "Ay başım!" },
+            /* Sneak   */ new[] { "Nobody's looking…", "Those grapes look tasty…", "Şşşt…", "Just one bunch…" },
+            /* BarOrder*/ new[] { "Barmen! A jug over here!", "Bir sürahi şarap!", "Fill it up, usta!", "The usual, a big one!" },
         };
 
         static readonly string[] HugTalk = { "You're my best friend!", "I love you, man…", "Don't ever change!", "Seni çok seviyorum!" };
@@ -63,6 +68,8 @@ namespace Vineyard.NPC
             VillagerLine.Festival => WineUI.Wine,
             VillagerLine.Hug => WineUI.Wine,
             VillagerLine.MustPee => WineUI.Bad,
+            VillagerLine.Sneak => WineUI.Bad,
+            VillagerLine.Caught => WineUI.Bad,
             _ => WineUI.Ink,
         };
 
@@ -144,6 +151,65 @@ namespace Vineyard.NPC
                         text = HugTalk[(v.Seed + (int)(moodAge / 2.2f)) % HugTalk.Length];
                         color = WineUI.Wine;
                         pop = PopIn(moodAge) * (1f + Mathf.Sin(now * 5f) * 0.03f);
+                        break;
+                    case VillagerAct.ToVine:
+                        // A thief on his way: the bubble gives him away.
+                        if (moodAge < 1.5f) return;
+                        text = (int)(now / 2.2f) % 2 == 0 ? "Heh heh…" : "Psst…";
+                        color = WineUI.Bad;
+                        pop = PopIn(moodAge - 1.5f);
+                        break;
+                    case VillagerAct.EatGrape:
+                        text = (int)(now / 1.6f) % 2 == 0 ? "Nom nom…" : "Free grapes!";
+                        color = WineUI.Bad;
+                        pop = PopIn(moodAge);
+                        break;
+                    case VillagerAct.PeeOnVine:
+                        text = "Heh heh…";
+                        color = WineUI.Bad;
+                        pop = PopIn(moodAge);
+                        break;
+                    case VillagerAct.BarSit:
+                    {
+                        var bc = Vineyard.Bar.BarController.Instance;
+                        if (bc == null || v.BarSeatIndex < 0) return;
+                        var seat = bc.Seat(v.BarSeatIndex);
+                        if (seat.State == Vineyard.Bar.BarSeatState.Waiting)
+                        {
+                            // His order, and how long he will still wait for it.
+                            text = $"{seat.litres} L wine, please!";
+                            color = WineUI.Wine;
+                            bar = true;
+                            barValue = bc.PatienceLeft(v.BarSeatIndex);
+                        }
+                        else if (seat.State == Vineyard.Bar.BarSeatState.Serving)
+                        {
+                            text = $"My {seat.litres} L is coming…";
+                            bar = true;
+                            barValue = bc.ServeProgress(v.BarSeatIndex);
+                        }
+                        else if (seat.State == Vineyard.Bar.BarSeatState.Drinking)
+                        {
+                            text = Songs[(v.Seed + (int)(moodAge / 2.6f)) % Songs.Length];
+                            color = WineUI.Wine;
+                        }
+                        else return;
+                        pop = PopIn(moodAge);
+                        break;
+                    }
+                    case VillagerAct.Wander:
+                    {
+                        // The bartender while he makes an order.
+                        var bc = Vineyard.Bar.BarController.Instance;
+                        if (bc == null || bc.bartender != v || bc.ServingSeat < 0) return;
+                        text = $"{bc.Seat(bc.ServingSeat).litres} L coming up!";
+                        bar = true;
+                        barValue = bc.ServeProgress(bc.ServingSeat);
+                        break;
+                    }
+                    case VillagerAct.Flee:
+                        text = (int)(now / 1.4f) % 2 == 0 ? "Help!" : "Imdaaat!";
+                        pop = PopIn(moodAge);
                         break;
                     case VillagerAct.Pee:
                         text = (int)(now / 1.8f) % 2 == 0 ? "Don't look!" : "Ahhh…";

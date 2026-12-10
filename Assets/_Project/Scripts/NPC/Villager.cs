@@ -105,6 +105,7 @@ namespace Vineyard.NPC
         {
             All.Remove(this);
             ReleaseTapSlot();
+            ReleaseBarSeat();
         }
 
         public override void OnStartServer()

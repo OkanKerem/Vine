@@ -269,7 +269,7 @@ namespace Vineyard.EditorTools
             foreach (var t in all.ToList())
             {
                 if (!t) continue;
-                if (FishingSetup.IsFishingObject(t)) continue;   // owned by Tools > Vineyard > Setup Fishing
+                if (FishingSetup.IsFishingObject(t) || GuardSetup.IsGuardObject(t) || BarSetup.IsBarObject(t)) continue;   // owned by Setup Fishing / Setup Vineyard Guard
                 if (t.name.StartsWith("Winery_")) { Object.DestroyImmediate(t.gameObject); continue; }
                 foreach (var c in t.GetComponents<WineryInteractable>()) Object.DestroyImmediate(c);
                 foreach (var c in t.GetComponents<GrapevineController>()) Object.DestroyImmediate(c);

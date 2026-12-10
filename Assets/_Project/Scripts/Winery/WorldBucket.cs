@@ -35,6 +35,7 @@ namespace Vineyard.Winery
             if (bucket.IsPouring) return Blocked("Bucket", Contents, "Pouring...");
             if (PlayerHands.HoldsHammer(bucket)) return Action("Bucket", Contents, "Swap hammer for bucket");
             if (PlayerHands.HoldsRod(bucket)) return Action("Bucket", Contents, "Swap rod for bucket");
+            if (PlayerHands.HoldsWeapon(bucket)) return Action("Bucket", Contents, $"Swap {PlayerHands.Held(bucket).ToLowerInvariant()} for bucket");
             return Action("Bucket", Contents, bucket.HasBucket ? "Swap buckets" : "Pick up");
         }
 
@@ -44,8 +45,8 @@ namespace Vineyard.Winery
             success = false; floatText = null;
             if (target.part != InteractionPart.BucketPickup || bucket == null || bucket.IsPouring) return null;
 
-            // Single slot: a held hammer / rod goes down where this bucket stood.
-            if (PlayerHands.HoldsHammer(bucket) || PlayerHands.HoldsRod(bucket))
+            // Single slot: a held hammer / rod / weapon goes down where this bucket stood.
+            if (PlayerHands.HoldsTool(bucket))
             {
                 if (bucket.HasBucket || !PlayerHands.ServerDropHeld(bucket, transform.position, transform.eulerAngles.y)) return null;
                 bucket.ServerGiveBucket(type, amount, capacity);

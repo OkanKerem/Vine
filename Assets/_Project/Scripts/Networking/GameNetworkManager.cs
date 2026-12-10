@@ -58,6 +58,8 @@ namespace Vineyard.Networking
             if (wh != null && !spawnPrefabs.Contains(wh)) spawnPrefabs.Add(wh);
             var wr = Vineyard.Fishing.WorldRod.Prefab;
             if (wr != null && !spawnPrefabs.Contains(wr)) spawnPrefabs.Add(wr);
+            var ww = Vineyard.Guard.WorldWeapon.Prefab;
+            if (ww != null && !spawnPrefabs.Contains(ww)) spawnPrefabs.Add(ww);
             // Buildable stations (grape field, press, fermenter) are spawned by the host's build system.
             var catalog = BuildCatalog.Instance;
             if (catalog != null)

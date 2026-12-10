@@ -7,6 +7,10 @@ namespace Vineyard.NPC
     public enum VillagerLine : byte
     {
         None = 0, Cheers, Hic, Relief, WakeUp, Festival, Oops, Dizzy, ButterflyChase, Hug, Hugged, MustPee, NoWine,
+        // Villager.Guard.cs. Append only: sent as a byte.
+        Ouch, Caught, Shooed, Sneak,
+        // Villager.Bar.cs
+        BarOrder,
     }
 
     /// <summary>

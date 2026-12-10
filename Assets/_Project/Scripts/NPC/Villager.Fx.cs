@@ -177,6 +177,8 @@ namespace Vineyard.NPC
                 default:
                     // Tripping, spinning, the butterfly, hugs (Villager.Antics.cs).
                     armsPosed = AnticPose(a, t, dt, ref rot, ref offset, ref dirL, ref dirR);
+                    if (GuardPose(a, t, ref rot, ref dirL, ref dirR)) armsPosed = true;   // hit / fleeing (Villager.Guard.cs)
+                    if (BarPose(a, t, ref rot, ref offset, ref dirL, ref dirR)) armsPosed = true;   // the meyhane (Villager.Bar.cs)
                     break;
             }
             offset.y += HiccupLift();
@@ -190,7 +192,7 @@ namespace Vineyard.NPC
             model.localPosition += offset + Vector3.down * (SwimDepth * Mathf.SmoothStep(0f, 1f, swimShown));
 
             // Things in hand.
-            Show(ref cup, a == VillagerAct.Drinking, MakeCup);
+            Show(ref cup, a == VillagerAct.Drinking || BarDrinkingNow || ServingBehindBar, MakeCup);
             if (cup) cup.transform.SetPositionAndRotation(HandR + fwd * 0.04f, Quaternion.LookRotation(fwd) * Quaternion.Euler(-25f, 0f, 0f));
             // The bunch gets smaller bite by bite.
             bool eating = a == VillagerAct.EatGrape;
@@ -484,6 +486,11 @@ namespace Vineyard.NPC
             VillagerAct.Butterfly => "Chasing a butterfly",
             VillagerAct.Hug => "Looking for a hug",
             VillagerAct.ToDance => "Off to the festival",
+            VillagerAct.Ouch => "Ouch!",
+            VillagerAct.Flee => "Running away!",
+            VillagerAct.ToBar => "Off to the meyhane",
+            VillagerAct.BarSit => "At the meyhane",
+            VillagerAct.LeaveBar => "Leaving the meyhane",
             _ => null,
         };
 

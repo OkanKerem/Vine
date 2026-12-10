@@ -17,6 +17,7 @@ namespace Vineyard.Winery
         PlayerBucket bucket;
         Vineyard.Building.PlayerBuilder builder;
         Vineyard.Fishing.PlayerRod rod;
+        Vineyard.Guard.PlayerWeapon weapon;
         Vineyard.Upgrades.UpgradeMenu menu;
 
         [Tooltip("Optional hand-slot icon (transparent PNG). Without one a drawn placeholder is shown.")]
@@ -25,6 +26,9 @@ namespace Vineyard.Winery
         public Texture2D hammerIcon;
         [Tooltip("Hand-slot icon for the fishing rod (Tools > Vineyard > Setup Fishing renders one).")]
         public Texture2D rodIcon;
+        [Tooltip("Hand-slot icons for the guard weapons (Tools > Vineyard > Setup Vineyard Guard renders them).")]
+        public Texture2D clubIcon;
+        public Texture2D slingshotIcon;
 
         struct Floater { public Vector3 pos; public string text; public float time; }
         readonly List<Floater> floaters = new List<Floater>();
@@ -48,6 +52,7 @@ namespace Vineyard.Winery
             bucket = GetComponent<PlayerBucket>();
             builder = GetComponent<Vineyard.Building.PlayerBuilder>();
             rod = GetComponent<Vineyard.Fishing.PlayerRod>();
+            weapon = GetComponent<Vineyard.Guard.PlayerWeapon>();
             interactor.FloatingText += (p, t) => floaters.Add(new Floater { pos = p, text = t, time = Time.unscaledTime });
         }
 
@@ -104,7 +109,7 @@ namespace Vineyard.Winery
 
             // Hand, money, goal.
             // Only what is held: an empty hand shows nothing.
-            bool holding = bucket != null && (bucket.HasBucket || (builder != null && builder.HasHammer) || (rod != null && rod.HasRod));
+            bool holding = bucket != null && (bucket.HasBucket || (builder != null && builder.HasHammer) || (rod != null && rod.HasRod) || (weapon != null && weapon.HasWeapon));
             GameUI.Show(ui.hand.root, holding && !menuOpen && !(builder != null && builder.HasHammer && builder.BuildMode));
             GameUI.Show(ui.buildHint ? ui.buildHint.gameObject : null, builder != null && builder.HasHammer && builder.BuildMode);
             if (ui.hand.root && ui.hand.root.activeSelf) PushHand(ui.hand, ui);
@@ -202,13 +207,16 @@ namespace Vineyard.Winery
             bucketPulse = Mathf.MoveTowards(bucketPulse, 0f, Time.unscaledDeltaTime * 2.5f);
             var t = bucket.Type;
             bool rodHeld = !hammer && rod != null && rod.HasRod;
-            bool hasBucket = !hammer && !rodHeld && bucket.HasBucket;
+            var weaponHeld = !hammer && !rodHeld && weapon != null ? weapon.Held : Vineyard.Guard.WeaponKind.None;
+            bool armed = weaponHeld != Vineyard.Guard.WeaponKind.None;
+            bool hasBucket = !hammer && !rodHeld && !armed && bucket.HasBucket;
 
             string name, detail = null, keys = null;
             Color nameColor = WineUI.Ink;
             Texture2D tex = null;
             if (hammer) { name = "Hammer"; keys = "<b>[B]</b> Build    <b>[Q]</b> Put down"; tex = hammerIcon; }
             else if (rodHeld) { name = "Fishing Rod"; detail = "Click the stream to fish"; keys = "<b>[Q]</b> Put down"; tex = rodIcon; }
+            else if (armed) WeaponCard(weaponHeld, out name, out detail, out keys, out tex);
             else if (hasBucket)
             {
                 name = t == ResourceType.Empty ? "Empty bucket" : t.Label();
@@ -223,15 +231,36 @@ namespace Vineyard.Winery
             if (hd.icon)
             {
                 hd.icon.sprite = tex != null ? IconSprite(tex) : ui.iconBucket;
-                hd.icon.color = hammer || rodHeld || hasBucket ? Color.white : new Color(1f, 1f, 1f, 0.25f);
+                hd.icon.color = hammer || rodHeld || armed || hasBucket ? Color.white : new Color(1f, 1f, 1f, 0.25f);
                 hd.icon.transform.localScale = Vector3.one * (1f + bucketPulse * 0.08f);
             }
             GameUI.Set(hd.name, name, nameColor);
             GameUI.Set(hd.amount, hasBucket ? $"{bucket.Amount} / {bucket.Capacity}{(t.IsLiquid() ? " L" : "")}" : null);
-            if (hd.bar.root) GameUI.Show(hd.bar.root.gameObject, hasBucket);
+            // The slingshot's pull shows in the bar while drawing.
+            bool pullBar = weaponHeld == Vineyard.Guard.WeaponKind.Slingshot && weapon.Pull > 0f;
+            if (hd.bar.root) GameUI.Show(hd.bar.root.gameObject, hasBucket || pullBar);
             if (hasBucket) hd.bar.Set(bucket.Fill, t == ResourceType.Wine ? ui.barFillWine : ui.barFill);
-            GameUI.Set(hd.detail, hasBucket ? null : detail);
+            else if (pullBar) hd.bar.Set(weapon.Pull, ui.barFillWine);
+            GameUI.Set(hd.detail, hasBucket || pullBar ? null : detail);
             GameUI.Set(hd.keys, keys);
+        }
+
+        /// <summary>Hand-slot text for the club / slingshot.</summary>
+        void WeaponCard(Vineyard.Guard.WeaponKind k, out string name, out string detail, out string keys, out Texture2D tex)
+        {
+            name = Vineyard.Guard.WeaponTable.Name(k);
+            if (k == Vineyard.Guard.WeaponKind.Club)
+            {
+                detail = "Chase thieves off the vines";
+                keys = "<b>[LMB]</b> Swing    <b>[Q]</b> Put down";
+                tex = clubIcon;
+            }
+            else
+            {
+                detail = "Hit thieves from afar";
+                keys = "Hold <b>[LMB]</b> pull, let go: shoot    <b>[Q]</b> Put down";
+                tex = slingshotIcon;
+            }
         }
 
         static readonly Dictionary<Texture2D, Sprite> iconSprites = new Dictionary<Texture2D, Sprite>();
@@ -476,8 +505,11 @@ namespace Vineyard.Winery
             bucketPulse = Mathf.MoveTowards(bucketPulse, 0f, Time.unscaledDeltaTime * 2.5f);
             var t = bucket.Type;
             bool rodHeld = !hammer && rod != null && rod.HasRod;
-            bool hasBucket = !hammer && !rodHeld && bucket.HasBucket;
-            bool empty = !hammer && !rodHeld && !hasBucket;
+            var weaponHeld = !hammer && !rodHeld && weapon != null ? weapon.Held : Vineyard.Guard.WeaponKind.None;
+            bool armed = weaponHeld != Vineyard.Guard.WeaponKind.None;
+            bool hasBucket = !hammer && !rodHeld && !armed && bucket.HasBucket;
+            bool empty = !hammer && !rodHeld && !armed && !hasBucket;
+            Texture2D weaponTex = null;
 
             string name, detail = null, keys = null;
             Color nameColor = WineUI.Ink;
@@ -492,6 +524,7 @@ namespace Vineyard.Winery
                 detail = "Click the stream to fish";
                 keys = "<b>[Q]</b> Put down";
             }
+            else if (armed) WeaponCard(weaponHeld, out name, out detail, out keys, out weaponTex);
             else if (hasBucket)
             {
                 name = t == ResourceType.Empty ? "Empty bucket" : t.Label();
@@ -515,6 +548,7 @@ namespace Vineyard.Winery
             Rect icon = new Rect(card.x + 14 * k + (52f * k - s) / 2, card.y + (Mathf.Min(ch, 70f * k) - s) / 2, s, s);
             if (hammer) { if (hammerIcon != null) GUI.DrawTexture(icon, GuiGamma.Tex(hammerIcon), ScaleMode.ScaleToFit, true); else DrawHammerGlyph(icon); }
             else if (rodHeld) { if (rodIcon != null) GUI.DrawTexture(icon, GuiGamma.Tex(rodIcon), ScaleMode.ScaleToFit, true); else DrawRodGlyph(icon); }
+            else if (armed) { if (weaponTex != null) GUI.DrawTexture(icon, GuiGamma.Tex(weaponTex), ScaleMode.ScaleToFit, true); else DrawRodGlyph(icon); }
             else if (hasBucket)
             {
                 if (bucketIcon != null) GUI.DrawTexture(icon, GuiGamma.Tex(bucketIcon), ScaleMode.ScaleToFit, true);
@@ -531,6 +565,7 @@ namespace Vineyard.Winery
                 WineUI.Text(new Rect(ix, iy, iw, 24 * k), amount, WineUI.Ink, WineUI.Font(18), FontStyle.Bold, TextAnchor.MiddleRight);
                 WineUI.Bar(new Rect(ix, iy + 30 * k, iw, 13 * k), bucket.Fill, wine: t == ResourceType.Wine);
             }
+            else if (weaponHeld == Vineyard.Guard.WeaponKind.Slingshot && weapon.Pull > 0f) WineUI.Bar(new Rect(ix, iy + 30 * k, iw, 13 * k), weapon.Pull, wine: true);
             else if (detail != null) WineUI.Text(new Rect(ix, iy + 26 * k, iw, 22 * k), detail, WineUI.InkSoft, WineUI.Font(16));
             if (keys != null) WineUI.Text(new Rect(card.x + 16 * k, card.yMax - 30 * k, card.width - 32 * k, 22 * k), keys, WineUI.InkSoft, WineUI.Font(16), FontStyle.Normal, TextAnchor.MiddleLeft);
         }

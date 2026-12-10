@@ -15,6 +15,10 @@ namespace Vineyard.NPC
         ToVine = 8, EatGrape = 9, PeeOnVine = 10, PassedOut = 11,
         // Villager.Antics.cs / Villager.Festival.cs. Append only: the value is synced.
         Stumble = 12, Spin = 13, Butterfly = 14, Hug = 15, ToDance = 16,
+        // Villager.Guard.cs: hit by a player's club / slingshot.
+        Ouch = 17, Flee = 18,
+        // Villager.Bar.cs: the meyhane.
+        ToBar = 19, BarSit = 20, LeaveBar = 21,
     }
 
     /// <summary>
@@ -160,6 +164,7 @@ namespace Vineyard.NPC
         void EndAct()
         {
             ReleaseTapSlot();
+            ReleaseBarSeat();
             AnticsEndAct();
             act = (byte)VillagerAct.Wander;
             vineyard = null;
@@ -289,6 +294,20 @@ namespace Vineyard.NPC
                     if (!FestivalDanceTick() && now > actUntil) EndAct();
                     break;
 
+                case VillagerAct.Ouch:
+                    OuchTick(now);   // Villager.Guard.cs
+                    break;
+
+                case VillagerAct.Flee:
+                    if (Arrived() || Stuck() || now > actUntil) EndAct();
+                    break;
+
+                case VillagerAct.ToBar:
+                case VillagerAct.BarSit:
+                case VillagerAct.LeaveBar:
+                    BarTick(a, now);   // Villager.Bar.cs
+                    break;
+
                 default:   // Pee, EatGrape, PassedOut: standing activities with a timer
                     if (now > actUntil)
                     {
@@ -308,9 +327,14 @@ namespace Vineyard.NPC
         {
             if (!ActivitiesEnabled) return false;
             var bottle = GiantWineBottleController.Instance;
-            if (bottle != null && bottle.Wine > 0 && litres + 1f <= MaxLitres
-                && Random.value < Mathf.Lerp(dayThirst, nightThirst, Evening) * FestivalThirst(bottle) && TryStartDrinking(bottle))
-                return true;
+            bool thirsty = litres + 1f <= MaxLitres && !Sulking
+                           && Random.value < Mathf.Lerp(dayThirst, nightThirst, Evening) * FestivalThirst(bottle);
+            if (thirsty)
+            {
+                // The meyhane first now and then (Villager.Bar.cs), else the giant bottle's tap.
+                if (Random.value < barChance && TryStartBar()) return true;
+                if (bottle != null && bottle.Wine > 0 && TryStartDrinking(bottle)) return true;
+            }
             float lvl = DrunkLevel;
             return lvl > 0.2f && Random.value < mischief * Mathf.Clamp01(lvl * 1.4f) && TryStartMischief(lvl);
         }
@@ -360,8 +384,9 @@ namespace Vineyard.NPC
             // Shared cooldowns survive a restart of play mode (static): never further away than one cooldown.
             if (nextEatAt - now > eatCooldown) nextEatAt = 0f;
             if (nextWitherAt - now > witherCooldown) nextWitherAt = 0f;
-            bool canEat = now >= nextEatAt && VineyardController.All.Count > 0;
-            bool canWither = now >= nextWitherAt && VineyardController.All.Count > 0;
+            // Chased off by a guard lately: keeps away from the vines (Villager.Guard.cs).
+            bool canEat = now >= nextEatAt && VineyardController.All.Count > 0 && !Shooed;
+            bool canWither = now >= nextWitherAt && VineyardController.All.Count > 0 && !Shooed;
 
             float wRun = lvl > 0.2f ? 1f : 0f, wDance = lvl > 0.25f ? 1.2f : 0f, wPee = lvl > 0.4f ? 0.8f : 0f;
             float wSwim = lvl > 0.5f ? 0.7f : 0f, wEat = lvl > 0.3f && canEat ? 1.1f : 0f;
@@ -429,6 +454,7 @@ namespace Vineyard.NPC
                 int i = Random.Range(0, vc.Count);
                 var v = vc.vines[i];
                 if (!v || vc.IsWithered(i) || (what == VillagerAct.EatGrape && vc.Available(i) <= 0)) continue;
+                if (ArmedPlayerNear(v.transform.position, GuardRadius)) continue;   // a guard stands there
                 float sq = (v.transform.position - transform.position).sqrMagnitude;
                 if (sq < bestSq) { bestSq = sq; bestV = vc; bestI = i; }
             }
@@ -436,6 +462,7 @@ namespace Vineyard.NPC
             vineyard = bestV;
             vineIndex = bestI;
             afterArrive = what;
+            Say(VillagerLine.Sneak);
             return true;
         }
 

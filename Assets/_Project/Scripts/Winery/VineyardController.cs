@@ -132,6 +132,16 @@ namespace Vineyard.Winery
             return true;
         }
 
+        /// <summary>Host: a thief caught in the act puts his grape back.</summary>
+        [Server]
+        public void ServerReturnGrape(int i)
+        {
+            if (i < 0 || i >= grapes.Count || IsWithered(i)) return;
+            var v = vines[i];
+            int max = v ? v.maxGrapes : 255;
+            if (grapes[i] < max) grapes[i] = (byte)(grapes[i] + 1);
+        }
+
         /// <summary>Host: a villager peed on the vine. It withers until watered.</summary>
         [Server]
         public void ServerWither(int i)

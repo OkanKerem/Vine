@@ -178,6 +178,7 @@ GameObject:
   - component: {fileID: 3876386475018599546}
   - component: {fileID: 1967212684298757588}
   - component: {fileID: 8829812640453772322}
+  - component: {fileID: 2391901337116476136}
   m_Layer: 0
   m_Name: NetworkPlayer
   m_TagString: Untagged
@@ -359,6 +360,8 @@ MonoBehaviour:
   bucketIcon: {fileID: 2800000, guid: 5c788b9edf7640de94188f559c50f071, type: 3}
   hammerIcon: {fileID: 2800000, guid: c7a75a0a50794e8886f5454d72515da3, type: 3}
   rodIcon: {fileID: 2800000, guid: 2c6db845f0036444491c1e3b9e2c2d92, type: 3}
+  clubIcon: {fileID: 2800000, guid: 9eaaddb6aab342047a77b6a8793f4274, type: 3}
+  slingshotIcon: {fileID: 2800000, guid: 9807d180b9a9bae4bbada47741c5d35b, type: 3}
 --- !u!114 &3455458375268793836
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -479,6 +482,22 @@ MonoBehaviour:
   tiredSpeed: 0.55
   tiredWorkSlowdown: 3
   greyBelow: 60
+--- !u!114 &2391901337116476136
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 648073698400143087}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f08b4c80b989f7345a007d45e1bbcc16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vineyard.Guard.PlayerWeapon
+  syncDirection: 0
+  syncMode: 0
+  syncInterval: 0
+  serverMinInterval: 0.3
 --- !u!1 &672628982924559746
 GameObject:
   m_ObjectHideFlags: 0
