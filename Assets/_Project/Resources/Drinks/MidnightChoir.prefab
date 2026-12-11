@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1346339944426448996
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7556580270713854205}
+  - component: {fileID: 3139930970247556490}
+  m_Layer: 0
+  m_Name: MidnightChoir
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7556580270713854205
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1346339944426448996}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3139930970247556490
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1346339944426448996}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0eb706f091fad394282c1bc0ac90c313, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Vineyard.Drinks.Drink
+  displayName: Midnight Choir
+  amount: 1
+  price: 4
+  drunkenness: 4
+  taste: 7
+  pricePerLitre: 3.5
+  litresPerGrape: 1
+  recipe: "Barley + Hops: Grain mill \u2192 Roast \u2192 Ferment"
+  kind: Stout
+  ingredients: 0b0c
+  steps: 040501
+  bookOrder: 6
+  liquidColor: {r: 0.16470589, g: 0.101960786, b: 0.07058824, a: 0.92}
+  description: The barley is left in the grain station until it roasts black. Two
+    of these and the tavern sings.

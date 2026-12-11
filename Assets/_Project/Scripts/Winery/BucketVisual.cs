@@ -36,7 +36,22 @@ namespace Vineyard.Winery
         public Color wineColor = new Color(0.46f, 0.02f, 0.07f, 1f);
         public Color waterColor = new Color(0.42f, 0.62f, 0.78f, 1f);
 
-        Color LiquidColor(ResourceType t) => t == ResourceType.Wine ? wineColor : t == ResourceType.Water ? waterColor : juiceColor;
+        Color LiquidColor(ResourceType t)
+        {
+            switch (t)
+            {
+                case ResourceType.Wine: return wineColor;
+                case ResourceType.Water: return waterColor;
+                case ResourceType.Vodka: return new Color(0.74f, 0.84f, 0.93f, 1f);   // clear spirit: a cool tint so it reads against copper
+                case ResourceType.PeachLiqueur: return new Color(0.96f, 0.62f, 0.36f, 1f);
+                case ResourceType.FruitJuice: return new Color(0.98f, 0.72f, 0.16f, 1f);
+                case ResourceType.Cocktail:
+                    var d = src is PlayerBucket pb ? pb.Drink : null;
+                    if (d != null) { var c = d.liquidColor; c.a = 1f; return c; }
+                    return new Color(0.98f, 0.5f, 0.32f, 1f);
+                default: return juiceColor;
+            }
+        }
 
         [Header("Motion")]
         public bool viewModel;               // first-person bucket: bob while walking

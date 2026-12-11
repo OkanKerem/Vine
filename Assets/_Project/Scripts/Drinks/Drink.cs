@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
+using Vineyard.Winery;
 
 namespace Vineyard.Drinks
 {
@@ -8,6 +10,10 @@ namespace Vineyard.Drinks
     /// are read by the host when someone drinks: <see cref="drunkenness"/> raises the drinker's
     /// <see cref="PlayerDrunk"/> level, <see cref="taste"/> decides what they say about it.
     /// Wine from the bucket uses Resources/Drinks/Wine.prefab. Add a new drink: a prefab in Resources/Drinks with this.
+    ///
+    /// Recipe: <see cref="ingredients"/> and the production <see cref="steps"/> (in order). The recipe book lists every
+    /// drink in Resources/Drinks (<see cref="All"/>); <see cref="RecipeBook"/> says which of them can be made yet.
+    /// Tools > Vineyard > Setup Recipes writes the ten recipes (the prefab names are the ids: keep "Wine" and "Raki").
     /// </summary>
     public class Drink : MonoBehaviour
     {
@@ -28,8 +34,16 @@ namespace Vineyard.Drinks
         [Header("Recipe")]
         [Tooltip("Litres made from one grape (Köpek Öldüren: 1 grape → 1 L).")]
         [Min(0.01f)] public float litresPerGrape = 1f;
-        [Tooltip("How it is made, in a line (mixing comes later).")]
+        [Tooltip("How it is made, in a line (shown when the steps say nothing more).")]
         public string recipe = "Grapes → press → ferment";
+        [Tooltip("What kind of drink it is (\"Cheap red wine\", \"Cocktail\").")]
+        public string kind = "";
+        [Tooltip("What goes in. Grapes = red grapes.")]
+        public ResourceType[] ingredients = { };
+        [Tooltip("The production chain, in order.")]
+        public RecipeStep[] steps = { };
+        [Tooltip("Place in the recipe book (lowest first).")]
+        public int bookOrder = 100;
         [Tooltip("Colour of the drink in a glass.")]
         public Color liquidColor = new Color(0.94f, 0.94f, 0.9f, 0.92f);
         [TextArea] public string description = "Aniseed spirit. Add water and it turns milky white: lion's milk.";
@@ -51,9 +65,44 @@ namespace Vineyard.Drinks
             return d;
         }
 
+        static Drink[] all;
+
+        /// <summary>Every drink in Resources/Drinks, in recipe-book order.</summary>
+        public static Drink[] All => all ??= Resources.LoadAll<GameObject>(Folder)
+            .Select(g => g.GetComponent<Drink>()).Where(d => d != null)
+            .OrderBy(d => d.bookOrder).ThenBy(d => d.displayName).ToArray();
+
+        /// <summary>The prefab name: what <see cref="Load"/> takes and what a bucket remembers.</summary>
+        public string Id => gameObject.name;
+
+        /// <summary>"Vodka + Peach Liqueur + Fruit Juice".</summary>
+        public string IngredientsText => ingredients == null || ingredients.Length == 0 ? "—" : string.Join(" + ", ingredients.Select(RecipeBook.IngredientName));
+
+        /// <summary>"Press → Ferment".</summary>
+        public string ChainText => steps == null || steps.Length == 0 ? recipe : string.Join(" → ", steps.Select(RecipeBook.StepName));
+
+        /// <summary>Every ingredient has a source and every step a station.</summary>
+        public bool CanBeMade => steps != null && steps.Length > 0 && steps.All(RecipeBook.IsBuilt)
+                                 && ingredients != null && ingredients.All(RecipeBook.HasSource);
+
+        /// <summary>A mixer drink: its only step is <see cref="RecipeStep.Mix"/>.</summary>
+        public bool IsMixed => steps != null && steps.Length == 1 && steps[0] == RecipeStep.Mix;
+
         public static Drink Raki => Load("Raki");
         /// <summary>The bottle's wine: Köpek Öldüren (Resources/Drinks/Wine).</summary>
         public static Drink Wine => Load("Wine");
+
+        static readonly Dictionary<string, Texture2D> icons = new Dictionary<string, Texture2D>();
+
+        /// <summary>The recipe-book picture: Resources/UI/Drinks/&lt;id&gt;.png (rendered by Art/drink_icons.py), or null.</summary>
+        public Texture2D Icon
+        {
+            get
+            {
+                if (!icons.TryGetValue(Id, out var t)) icons[Id] = t = Resources.Load<Texture2D>($"UI/Drinks/{Id}");
+                return t;
+            }
+        }
 
         /// <summary>"2 / L".</summary>
         public string PriceText => $"{pricePerLitre:0.##} / L";

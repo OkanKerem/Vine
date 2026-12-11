@@ -41,6 +41,10 @@ namespace Vineyard.Bar
     /// Levels (aim at the bar + hold U, <see cref="IUpgradeable"/>): more customers at once, faster orders, more money
     /// per litre, a bigger stock.
     ///
+    /// Cocktails (from the mixer, Vineyard.Recipes): players can stock them too, in a separate stock of one drink at a
+    /// time. While there are cocktails, every finished order adds <see cref="cocktailPerOrder"/> L of it on top of the
+    /// wine, paid at that drink's own price (<see cref="Vineyard.Drinks.Drink.pricePerLitre"/> × the level multiplier).
+    ///
     /// Customers: any networked NPC can sit here through the host API (<see cref="ServerReserveSeat"/>,
     /// <see cref="ServerSitDown"/>, <see cref="ServerLeave"/>; then watch <see cref="Seat"/>). Villagers do it in
     /// Villager.Bar.cs; other kinds of NPC can use the same calls. Built by Tools > Vineyard > Setup Bar (Village/Bar).
@@ -79,6 +83,10 @@ namespace Vineyard.Bar
         public float patienceSeconds = 75f;
         [Tooltip("Seconds a reserved seat is kept for a customer who doesn't show up.")]
         public float reserveSeconds = 60f;
+        [Tooltip("Litres of cocktail each finished order adds while the bar has cocktails.")]
+        public int cocktailPerOrder = 1;
+        [Tooltip("Cocktail stock, as a fraction of the wine stock.")]
+        public float cocktailStockFraction = 0.5f;
 
         [SyncVar(hook = nameof(OnLevelChanged))] int level;
         [SyncVar] int stock;
@@ -86,6 +94,8 @@ namespace Vineyard.Bar
         [SyncVar] double serveStart;
         [SyncVar] int ordersDone;
         [SyncVar] double earned;
+        [SyncVar] int cocktails;
+        [SyncVar] string cocktailDrink = "";
 
         readonly SyncList<BarSeat> seatList = new SyncList<BarSeat>();
 
@@ -101,6 +111,12 @@ namespace Vineyard.Bar
         public double Earned => earned;
         public int SeatCount => seatList.Count;
         public int ServingSeat => servingSeat;
+        public int Cocktails => cocktails;
+        public int CocktailCapacity => Mathf.Max(1, Mathf.RoundToInt(StockCapacity * cocktailStockFraction));
+        /// <summary>The cocktail in stock (null when there is none).</summary>
+        public Vineyard.Drinks.Drink Cocktail => cocktails > 0 && !string.IsNullOrEmpty(cocktailDrink) ? Vineyard.Drinks.Drink.Load(cocktailDrink) : null;
+        /// <summary>Money per litre of the stocked cocktail.</summary>
+        public float CocktailPricePerLitre => (Cocktail != null ? Cocktail.pricePerLitre : 0f) * PayMultiplier;
 
         static T At<T>(T[] a, int i) => a == null || a.Length == 0 ? default : a[Mathf.Clamp(i, 0, a.Length - 1)];
 
@@ -229,6 +245,14 @@ namespace Vineyard.Bar
                 if (now - serveStart < ServeSeconds) return;
                 var s = seatList[servingSeat];
                 double pay = s.litres * (double)PricePerLitre;
+                // A cocktail on top, while there is one.
+                if (cocktails > 0 && Cocktail != null)
+                {
+                    int c = Mathf.Min(cocktailPerOrder, cocktails);
+                    pay += c * (double)CocktailPricePerLitre;
+                    cocktails -= c;
+                    if (cocktails <= 0) { cocktails = 0; cocktailDrink = ""; }
+                }
                 var bank = GiantWineBottleController.Instance;
                 if (bank != null) bank.ServerAddMoney(pay);
                 earned += pay;
@@ -291,7 +315,8 @@ namespace Vineyard.Bar
             get
             {
                 int w = Waiting(out int l);
-                return $"Wine {stock} / {StockCapacity} L · {Customers()} / {Capacity} customers · {w} order{(w == 1 ? "" : "s")} ({l} L)";
+                string c = cocktails > 0 && Cocktail != null ? $" · {Cocktail.displayName} {cocktails} L" : "";
+                return $"Wine {stock} / {StockCapacity} L{c} · {Customers()} / {Capacity} customers · {w} order{(w == 1 ? "" : "s")} ({l} L)";
             }
         }
 
@@ -300,6 +325,15 @@ namespace Vineyard.Bar
             float fill = StockCapacity > 0 ? stock / (float)StockCapacity : 0f;
             int space = StockCapacity - stock;
             if (bucket == null) return Blocked(Title, Status, "", fill);
+            if (bucket.Type == ResourceType.Cocktail)
+            {
+                var d = bucket.Drink;
+                if (d == null) return Blocked(Title, Status, "The bartender doesn't know this drink", fill);
+                if (cocktails > 0 && cocktailDrink != bucket.DrinkId) return Blocked(Title, Status, $"The bar still has {Cocktail?.displayName} — sell that first", fill);
+                int cs = CocktailCapacity - cocktails;
+                if (cs <= 0) return Blocked(Title, Status, "The bar has all the cocktails it can keep", fill);
+                return Action(Title, Status, $"Give the bartender {Mathf.Min(cs, bucket.Amount)} L of {d.displayName}", fill);
+            }
             if (bucket.Type != ResourceType.Wine)
                 return Blocked(Title, Status, $"Bring wine in a bucket — orders pay {GiantWineBottleController.FormatMoney(PricePerLitre * 10)} per 10 L", fill);
             if (space <= 0) return Blocked(Title, Status, "The bar's barrels are full", fill);
@@ -312,6 +346,22 @@ namespace Vineyard.Bar
         {
             success = false; floatText = null;
             if (target.part != InteractionPart.BarStock || bucket == null) return null;
+            if (bucket.Type == ResourceType.Cocktail)
+            {
+                var d = bucket.Drink;
+                if (d == null) return "The bartender doesn't know this drink";
+                if (cocktails > 0 && cocktailDrink != bucket.DrinkId) return "Sell the other cocktail first";
+                int cs = CocktailCapacity - cocktails;
+                if (cs <= 0) return "The bar has all the cocktails it can keep";
+                string id = bucket.DrinkId;
+                int m = bucket.ServerRemove(ResourceType.Cocktail, cs);
+                if (m <= 0) return null;
+                cocktails += m;
+                cocktailDrink = id;
+                success = true;
+                floatText = $"+{m} L {d.displayName}";
+                return $"Stocked {m} L of {d.displayName} — customers add a glass to every order";
+            }
             if (bucket.Type != ResourceType.Wine) return "Bring wine in a bucket";
             int space = StockCapacity - stock;
             if (space <= 0) return "The bar's barrels are full";

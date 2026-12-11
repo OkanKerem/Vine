@@ -203,7 +203,11 @@ namespace Vineyard.EditorTools
             Shot("tav_i_butterfly", bp + bf.transform.forward * 3.2f + bf.transform.right * 1f + Vector3.up * 1.7f, bp + Vector3.up * 1.4f, 50f);
 
             // ---- hug
-            var hg = FreeVillager(used); used.Add(hg);
+            // StartHug only looks 15 m around: pick someone with a wandering villager well inside that, not a loner.
+            var hg = Villager.All.Where(v => v && !v.stationary && v.Act == VillagerAct.Wander && !used.Contains(v) && v.GetComponent<NavMeshAgent>().isOnNavMesh)
+                         .Where(v => Villager.All.Any(o => o && o != v && !o.stationary && o.Act == VillagerAct.Wander && (o.transform.position - v.transform.position).sqrMagnitude < 10f * 10f))
+                         .OrderBy(v => v.DrunkLevel).FirstOrDefault() ?? FreeVillager(used);
+            used.Add(hg);
             if (hg == null) { Check("Villager for the hug", false); yield break; }
             hg.ServerSetDrunk(0.6f);
             Check("Drunk villager goes for a hug", hg.ServerStartAntic(VillagerAct.Hug) && hg.Act == VillagerAct.Hug, hg.Act.ToString());

@@ -121,18 +121,18 @@ namespace Vineyard.Drinks
             if (input && kb != null && kb.fKey.wasPressedThisFrame && CanSipFromBucket) CmdSipWine();
         }
 
-        /// <summary>Wine in the bucket and the hands are free to lift it.</summary>
-        public bool CanSipFromBucket => bucket != null && bucket.Type == ResourceType.Wine && bucket.Amount > 0 && !bucket.IsBusy;
+        /// <summary>A drink (wine or a cocktail) in the bucket and the hands are free to lift it.</summary>
+        public bool CanSipFromBucket => bucket != null && bucket.Drink != null && bucket.Amount > 0 && !bucket.IsBusy;
 
         [Command]
         void CmdSipWine()
         {
             if (NetworkTime.time - lastSip < sipInterval) return;
             lastSip = NetworkTime.time;
-            var wine = Drink.Wine;
-            if (wine == null || !CanSipFromBucket) return;
-            if (bucket.ServerRemove(ResourceType.Wine, 1) <= 0) return;
-            ServerDrink(wine);
+            if (!CanSipFromBucket) return;
+            var d = bucket.Drink;
+            if (bucket.ServerRemove(bucket.Type, 1) <= 0) return;
+            ServerDrink(d);
         }
     }
 }

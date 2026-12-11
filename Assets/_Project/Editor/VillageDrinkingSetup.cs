@@ -52,13 +52,13 @@ namespace Vineyard.EditorTools
             {
                 var d = scope.prefabContentsRoot.GetComponent<Drink>();
                 if (d == null) return "wine: no Drink component on Wine.prefab";
-                d.displayName = "Köpek Öldüren";
+                d.displayName = "Donkey Killer";   // Köpek Öldüren; the recipe book name (Tools > Vineyard > Setup Recipes)
                 d.pricePerLitre = 2f;
                 d.litresPerGrape = 1f;
                 d.recipe = "1 grape → 1 L: press the grapes, ferment the juice";
                 d.description = "The village's cheap red. They say it could kill a dog — the villagers can't get enough of it.";
             }
-            return "wine: Köpek Öldüren, 2 / L, 1 grape → 1 L";
+            return "wine: Donkey Killer, 2 / L, 1 grape → 1 L";
         }
 
         static string SetupBottle()

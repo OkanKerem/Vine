@@ -219,11 +219,11 @@ namespace Vineyard.Winery
             else if (armed) WeaponCard(weaponHeld, out name, out detail, out keys, out tex);
             else if (hasBucket)
             {
-                name = t == ResourceType.Empty ? "Empty bucket" : t.Label();
+                name = t == ResourceType.Empty ? "Empty bucket" : bucket.ContentsLabel;
                 nameColor = t == ResourceType.Wine ? WineUI.Wine : WineUI.Ink;
                 tex = bucketIcon;
                 if (!bucket.IsPouring)
-                    keys = (t == ResourceType.Wine && bucket.Amount > 0 ? "<b>[F]</b> Drink    " : "")
+                    keys = (bucket.Drink != null && bucket.Amount > 0 ? "<b>[F]</b> Drink    " : "")
                          + (bucket.Amount > 0 ? "<b>[G]</b> Empty    " : "") + "<b>[Q]</b> Put down";
             }
             else { name = "Empty hand"; nameColor = WineUI.InkSoft; detail = "Click a bucket, hammer or rod"; }
@@ -527,10 +527,10 @@ namespace Vineyard.Winery
             else if (armed) WeaponCard(weaponHeld, out name, out detail, out keys, out weaponTex);
             else if (hasBucket)
             {
-                name = t == ResourceType.Empty ? "Empty bucket" : t.Label();
+                name = t == ResourceType.Empty ? "Empty bucket" : bucket.ContentsLabel;
                 nameColor = t == ResourceType.Wine ? WineUI.Wine : WineUI.Ink;
                 if (!bucket.IsPouring)
-                    keys = (t == ResourceType.Wine && bucket.Amount > 0 ? "<b>[F]</b> Drink    " : "")
+                    keys = (bucket.Drink != null && bucket.Amount > 0 ? "<b>[F]</b> Drink    " : "")
                          + (bucket.Amount > 0 ? "<b>[G]</b> Empty    " : "") + "<b>[Q]</b> Put down";
             }
             else

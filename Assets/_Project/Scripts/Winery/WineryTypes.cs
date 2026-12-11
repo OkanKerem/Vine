@@ -2,7 +2,17 @@ namespace Vineyard.Winery
 {
     /// <summary>What a bucket (or a machine slot) holds. A bucket holds one type at a time.</summary>
     /// <remarks>Water comes from the stream and brings withered grapevines back.</remarks>
-    public enum ResourceType : byte { Empty = 0, Grapes = 1, GrapeJuice = 2, Wine = 3, Water = 4 }
+    /// <remarks>
+    /// Synced as a byte: append only. 5+ are recipe ingredients (Vineyard.Drinks.RecipeBook): the ones a station
+    /// already uses are sold at the market stall, the rest are listed in the recipe book until their station exists.
+    /// <see cref="Cocktail"/> is the mixer's output; which drink it is rides along in the bucket (PlayerBucket.Drink).
+    /// </remarks>
+    public enum ResourceType : byte
+    {
+        Empty = 0, Grapes = 1, GrapeJuice = 2, Wine = 3, Water = 4,
+        Vodka = 5, PeachLiqueur = 6, FruitJuice = 7, Cocktail = 8,
+        Sugar = 9, Anise = 10, Barley = 11, Hops = 12, WhiteGrapes = 13,
+    }
 
     /// <summary>Which part of a station the player is aiming at.</summary>
     public enum InteractionPart : byte
@@ -14,6 +24,8 @@ namespace Vineyard.Winery
         BottleFunnel = 30, BottleBody = 31, BottleTap = 32,
         // The bar (meyhane): wine from the bucket into its stock (the counter or the bartender).
         BarStock = 34,
+        // Recipes: the market stall (index = which goods) and the mixer (AlcoholMixer).
+        MarketBuy = 35, MixerInput = 36, MixerCrank = 37, MixerOutput = 38,
         BucketPickup = 40,
         HammerPickup = 41,
         RodPickup = 42,
@@ -84,11 +96,22 @@ namespace Vineyard.Winery
                 case ResourceType.GrapeJuice: return "Grape Juice";
                 case ResourceType.Wine: return "Wine";
                 case ResourceType.Water: return "Water";
+                case ResourceType.Vodka: return "Vodka";
+                case ResourceType.PeachLiqueur: return "Peach Liqueur";
+                case ResourceType.FruitJuice: return "Fruit Juice";
+                case ResourceType.Cocktail: return "Cocktail";
+                case ResourceType.Sugar: return "Sugar";
+                case ResourceType.Anise: return "Anise";
+                case ResourceType.Barley: return "Barley";
+                case ResourceType.Hops: return "Hops";
+                case ResourceType.WhiteGrapes: return "White Grapes";
                 default: return "Empty";
             }
         }
 
-        public static bool IsLiquid(this ResourceType t) => t == ResourceType.GrapeJuice || t == ResourceType.Wine || t == ResourceType.Water;
+        public static bool IsLiquid(this ResourceType t) =>
+            t == ResourceType.GrapeJuice || t == ResourceType.Wine || t == ResourceType.Water
+            || t == ResourceType.Vodka || t == ResourceType.PeachLiqueur || t == ResourceType.FruitJuice || t == ResourceType.Cocktail;
 
         /// <summary>Fishing / fisherman / dinner table parts: hands-free, allowed with a tool in hand.</summary>
         public static bool IsLeisure(this InteractionPart p) => (byte)p >= 50;
